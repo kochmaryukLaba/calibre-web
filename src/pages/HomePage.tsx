@@ -1,176 +1,181 @@
+import { useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, Clock, ShieldCheck } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import { calculatePackageQuote } from '../domain/price.ts';
 import { formatCurrency, formatDuration } from '../domain/format.ts';
+import type { WatchClassId, ZoneId } from '../domain/types.ts';
+import { WatchViewer3D } from '../components/watch/WatchViewer3D.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { Button } from '../components/ui/Button.tsx';
 
 export function HomePage() {
-  const { catalog, snapshot, orders, loading, error } = useData();
+  const { catalog } = useData();
+  const [heroClass, setHeroClass] = useState<WatchClassId>('chronograph');
+  const [heroExploded, setHeroExploded] = useState(false);
+  const [heroZones, setHeroZones] = useState<ZoneId[]>(['movement']);
+  const [pkgClass, setPkgClass] = useState<WatchClassId>('chronograph');
 
-  if (loading) {
-    return (
-      <div className="py-12 text-sm text-muted">Loading studio catalog…</div>
+  const toggleHeroZone = (zoneId: ZoneId) => {
+    setHeroZones((prev) =>
+      prev.includes(zoneId)
+        ? prev.filter((z) => z !== zoneId)
+        : [...prev, zoneId],
     );
-  }
-
-  if (error) {
-    return (
-      <Panel className="p-6 border-status-cancelled/40">
-        <p className="text-sm text-status-cancelled">{error}</p>
-      </Panel>
-    );
-  }
+  };
 
   return (
-    <div className="space-y-8">
-      <section className="border-b border-line pb-8">
-        <div className="inline-flex items-center gap-2 rounded-[6px] border border-line bg-surface px-2.5 py-1 font-mono text-xs text-muted">
-          <span className="h-1.5 w-1.5 rounded-full bg-brass" aria-hidden="true" />
-          Stage 1 Foundation · LocalSource Active · Session{' '}
-          <span className="text-brass">{snapshot?.session.pairCode}</span>
+    <div className="space-y-16 pb-8">
+      {/* Editorial Hero — Watch is the star, minimal copy */}
+      <section className="grid items-center gap-8 lg:grid-cols-[1fr_1.35fr]">
+        <div className="space-y-6">
+          <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.18em] text-brass">
+            <span className="h-1.5 w-1.5 rounded-full bg-ruby" aria-hidden="true" />
+            Swiss-Standard Mechanical Atelier · Demo Project
+          </div>
+
+          <h1 className="font-display text-5xl font-semibold leading-[1.04] tracking-tight text-text sm:text-6xl">
+            Precision restoration for mechanical calibres.
+          </h1>
+
+          <p className="max-w-md text-sm leading-relaxed text-muted sm:text-base">
+            Inspect every assembly in 3D, select exact bench operations, and
+            schedule your timepiece with a dedicated master watchmaker.
+          </p>
+
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <Link to={`/book?class=${heroClass}`}>
+              <Button variant="primary">
+                Book Service
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </Link>
+
+            <div
+              role="group"
+              aria-label="Preview watch class"
+              className="inline-flex rounded-[6px] border border-line bg-surface p-0.5"
+            >
+              {catalog.watchClasses.map((wc) => (
+                <button
+                  key={wc.id}
+                  type="button"
+                  aria-pressed={heroClass === wc.id}
+                  onClick={() => setHeroClass(wc.id)}
+                  className={`rounded-[4px] px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                    heroClass === wc.id
+                      ? 'bg-raised text-brass'
+                      : 'text-muted hover:text-text'
+                  }`}
+                >
+                  {wc.id === 'dress'
+                    ? 'Dress'
+                    : wc.id === 'diver'
+                      ? 'Diver'
+                      : 'Chrono'}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
 
-        <h1 className="mt-4 font-display text-4xl font-semibold tracking-tight text-text sm:text-5xl">
-          Calibre Studio — Mechanical Watch Restoration
-        </h1>
-        <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted sm:text-base">
-          Interactive 3D Hero with optical loupe, live timegrapher, and Web Audio
-          escapement synthesis arrives in Stage 3. Below is live catalog pricing
-          and active session telemetry from{' '}
-          <code className="font-mono text-xs text-text">LocalSource</code>.
-        </p>
-
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link to="/book">
-            <Button variant="primary">
-              Open Booking Preview
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </Link>
-          <Link to="/workshop">
-            <Button variant="secondary">
-              Open Workshop ({orders.length} orders)
-            </Button>
-          </Link>
-        </div>
+        <WatchViewer3D
+          watchClass={heroClass}
+          selectedZones={heroZones}
+          exploded={heroExploded}
+          onToggleExploded={() => setHeroExploded((v) => !v)}
+          onToggleZone={toggleHeroZone}
+        />
       </section>
 
-      <section className="space-y-4">
-        <div className="flex items-baseline justify-between gap-4">
-          <h2 className="font-display text-2xl font-semibold text-text">
-            Service Packages (Live Domain Formula)
-          </h2>
-          <span className="font-mono text-xs text-muted">
-            {catalog.services.length} services · {catalog.watchmakers.length} watchmakers
-          </span>
+      {/* Curated Service Packages */}
+      <section className="space-y-6 border-t border-line pt-12">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <h2 className="font-display text-3xl font-semibold text-text">
+              Curated Service Packages
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              Exact transparent pricing calculated by calibre complexity.
+            </p>
+          </div>
+
+          <div
+            role="group"
+            aria-label="Package watch class"
+            className="inline-flex rounded-[6px] border border-line bg-surface p-0.5 self-start sm:self-auto"
+          >
+            {catalog.watchClasses.map((wc) => (
+              <button
+                key={wc.id}
+                type="button"
+                aria-pressed={pkgClass === wc.id}
+                onClick={() => setPkgClass(wc.id)}
+                className={`rounded-[4px] px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  pkgClass === wc.id
+                    ? 'bg-brass text-bg'
+                    : 'text-muted hover:text-text'
+                }`}
+              >
+                {wc.name}
+              </button>
+            ))}
+          </div>
         </div>
 
         <div className="grid gap-4 md:grid-cols-3">
           {catalog.packages.map((pkg) => {
-            const dress = calculatePackageQuote(catalog, pkg.id, 'dress');
-            const diver = calculatePackageQuote(catalog, pkg.id, 'diver');
-            const chrono = calculatePackageQuote(catalog, pkg.id, 'chronograph');
-
+            const quote = calculatePackageQuote(catalog, pkg.id, pkgClass);
             return (
-              <Panel key={pkg.id} className="flex flex-col justify-between p-5">
+              <Panel
+                key={pkg.id}
+                className="flex flex-col justify-between p-6 transition-colors hover:border-brass/50"
+              >
                 <div>
-                  <h3 className="font-display text-xl font-semibold text-text">
+                  <h3 className="font-display text-2xl font-semibold text-text">
                     {pkg.name}
                   </h3>
-                  <p className="mt-1.5 text-xs leading-relaxed text-muted">
+                  <p className="mt-2 text-xs leading-relaxed text-muted">
                     {pkg.tagline}
                   </p>
+                  <ul className="mt-4 space-y-1.5 border-t border-line pt-4 text-xs text-muted">
+                    {quote.items.map((item) => (
+                      <li
+                        key={`${item.serviceId}-${item.zoneId ?? 'watch'}`}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <span className="truncate text-text/90">
+                          {item.serviceName}
+                        </span>
+                        <span className="font-mono text-[11px] tabular-nums shrink-0">
+                          {formatCurrency(item.price)}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
 
-                <dl className="mt-5 space-y-2 border-t border-line pt-4 font-mono text-xs tabular-nums">
-                  <div className="flex items-center justify-between">
-                    <dt className="text-muted">Dress (38mm)</dt>
-                    <dd className="text-text">
-                      <span className="text-brass">
-                        {formatCurrency(dress.total)}
-                      </span>{' '}
-                      · {formatDuration(dress.totalMinutes)}
-                    </dd>
+                <div className="mt-6 flex items-end justify-between border-t border-line pt-4">
+                  <div className="font-mono tabular-nums">
+                    <div className="text-2xl font-medium text-brass">
+                      {formatCurrency(quote.total)}
+                    </div>
+                    <div className="text-[11px] text-muted">
+                      {formatDuration(quote.totalMinutes)} bench time
+                    </div>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <dt className="text-muted">Diver / GMT (42mm)</dt>
-                    <dd className="text-text">
-                      <span className="text-brass">
-                        {formatCurrency(diver.total)}
-                      </span>{' '}
-                      · {formatDuration(diver.totalMinutes)}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <dt className="text-muted">Chronograph (41mm)</dt>
-                    <dd className="text-text">
-                      <span className="text-brass">
-                        {formatCurrency(chrono.total)}
-                      </span>{' '}
-                      · {formatDuration(chrono.totalMinutes)}
-                    </dd>
-                  </div>
-                </dl>
+
+                  <Link to={`/book?class=${pkgClass}&package=${pkg.id}`}>
+                    <Button variant="secondary" size="sm">
+                      Select
+                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Button>
+                  </Link>
+                </div>
               </Panel>
             );
           })}
         </div>
-      </section>
-
-      <section className="grid gap-4 sm:grid-cols-2">
-        <Panel className="p-5">
-          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted">
-            <ShieldCheck className="h-4 w-4 text-brass" aria-hidden="true" />
-            Watchmakers on Bench
-          </div>
-          <ul className="mt-3 divide-y divide-line">
-            {catalog.watchmakers.map((wm) => (
-              <li
-                key={wm.id}
-                className="flex items-center justify-between py-2.5 text-sm"
-              >
-                <span className="font-medium text-text">{wm.name}</span>
-                <span className="text-xs text-muted">{wm.title}</span>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-
-        <Panel className="p-5">
-          <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted">
-            <Clock className="h-4 w-4 text-brass" aria-hidden="true" />
-            Studio Schedule Contract
-          </div>
-          <dl className="mt-3 space-y-2.5 text-sm">
-            <div className="flex justify-between border-b border-line pb-2">
-              <dt className="text-muted">Working hours</dt>
-              <dd className="font-mono text-text tabular-nums">
-                {catalog.studioHours.openHourUtc}:00–
-                {catalog.studioHours.closeHourUtc}:00 UTC
-              </dd>
-            </div>
-            <div className="flex justify-between border-b border-line pb-2">
-              <dt className="text-muted">Last start slot</dt>
-              <dd className="font-mono text-text tabular-nums">
-                {catalog.studioHours.lastStartHourUtc}:00 UTC
-              </dd>
-            </div>
-            <div className="flex justify-between border-b border-line pb-2">
-              <dt className="text-muted">Catalog version</dt>
-              <dd className="font-mono text-text tabular-nums">
-                v{catalog.version}
-              </dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-muted">Active demo orders</dt>
-              <dd className="font-mono text-brass tabular-nums">
-                {orders.length} total
-              </dd>
-            </div>
-          </dl>
-        </Panel>
       </section>
     </div>
   );

@@ -1,0 +1,560 @@
+import { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import {
+  Layers,
+  RotateCcw,
+  RotateCw,
+  Compass,
+  Grid2x2,
+  Box,
+} from 'lucide-react';
+import {
+  buildProceduralWatch,
+  createStudioEnvironment,
+  type ProceduralWatchRig,
+} from './watch3dBuilder.ts';
+import { WatchSchematic2D } from './WatchSchematic2D.tsx';
+import type { WatchClassId, ZoneId } from '../../domain/types.ts';
+
+const ZONE_NAMES: Record<ZoneId, string> = {
+  crystal: 'Sapphire Crystal',
+  bezel: 'Bezel & Crown',
+  dial: 'Dial & Hands',
+  movement: 'Mechanical Movement',
+  case_bracelet: 'Case & Bracelet',
+};
+
+const ZONE_CAMERA_HINTS: Record<ZoneId, { rotY: number; rotX: number }> = {
+  crystal: { rotY: 0.62, rotX: -0.22 },
+  bezel: { rotY: 0.52, rotX: -0.15 },
+  dial: { rotY: 0.28, rotX: -0.12 },
+  movement: { rotY: -0.68, rotX: -0.18 },
+  case_bracelet: { rotY: -0.58, rotX: 0.14 },
+};
+
+function detectWebGL(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(
+      window.WebGLRenderingContext &&
+        (canvas.getContext('webgl2') || canvas.getContext('webgl')),
+    );
+  } catch {
+    return false;
+  }
+}
+
+function easeOutCubic(t: number): number {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+interface WatchViewer3DProps {
+  watchClass: WatchClassId;
+  selectedZones: readonly ZoneId[];
+  focusedZone?: ZoneId | null;
+  exploded: boolean;
+  onToggleExploded: () => void;
+  onToggleZone: (zoneId: ZoneId) => void;
+  onHoverZone?: (zoneId: ZoneId | null) => void;
+  className?: string;
+}
+
+export function WatchViewer3D({
+  watchClass,
+  selectedZones,
+  focusedZone = null,
+  exploded,
+  onToggleExploded,
+  onToggleZone,
+  onHoverZone,
+  className = '',
+}: WatchViewer3DProps) {
+  const [webglAvailable] = useState<boolean>(() => detectWebGL());
+  const [viewMode, setViewMode] = useState<'3d' | '2d'>(() =>
+    detectWebGL() ? '3d' : '2d',
+  );
+  const [hoveredZone, setHoveredZone] = useState<ZoneId | null>(null);
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const selectedRef = useRef<Set<ZoneId>>(new Set(selectedZones));
+  const hoveredRef = useRef<ZoneId | null>(null);
+  const explodedRef = useRef<boolean>(exploded);
+  const onToggleZoneRef = useRef(onToggleZone);
+  const onHoverZoneRef = useRef(onHoverZone);
+
+  // Rotation target refs so corner buttons & focusedZone can steer smoothly
+  const rotTargetRef = useRef({ y: -0.26, x: -0.14 });
+  const rotCurrentRef = useRef({ y: -0.26, x: -0.14 });
+  const explodeProgressRef = useRef(exploded ? 1 : 0);
+  const explodeAnimRef = useRef<{
+    from: number;
+    to: number;
+    startMs: number;
+  } | null>(null);
+
+  useEffect(() => {
+    selectedRef.current = new Set(selectedZones);
+  }, [selectedZones]);
+
+  useEffect(() => {
+    onToggleZoneRef.current = onToggleZone;
+  }, [onToggleZone]);
+
+  useEffect(() => {
+    onHoverZoneRef.current = onHoverZone;
+  }, [onHoverZone]);
+
+  useEffect(() => {
+    const prev = explodedRef.current;
+    explodedRef.current = exploded;
+    if (prev !== exploded) {
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduced) {
+        explodeProgressRef.current = exploded ? 1 : 0;
+        explodeAnimRef.current = null;
+      } else {
+        explodeAnimRef.current = {
+          from: explodeProgressRef.current,
+          to: exploded ? 1 : 0,
+          startMs: performance.now(),
+        };
+      }
+      // Gently angle the watch into a crisp 3/4 view when exploding so all 5 layers separate cleanly
+      if (exploded) {
+        rotTargetRef.current = { y: -0.78, x: -0.18 };
+      } else {
+        rotTargetRef.current = { y: -0.24, x: -0.14 };
+      }
+    }
+  }, [exploded]);
+
+  useEffect(() => {
+    if (!focusedZone) return;
+    const hint = ZONE_CAMERA_HINTS[focusedZone];
+    if (hint) {
+      rotTargetRef.current = { y: hint.rotY, x: hint.rotX };
+    }
+  }, [focusedZone]);
+
+  useEffect(() => {
+    if (viewMode !== '3d' || !webglAvailable) return;
+    const container = containerRef.current;
+    if (!container) return;
+
+    const reducedMotion = window.matchMedia(
+      '(prefers-reduced-motion: reduce)',
+    ).matches;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(
+      34,
+      Math.max(1, container.clientWidth) / Math.max(1, container.clientHeight),
+      0.1,
+      50,
+    );
+    camera.position.set(0, 0.1, 7.6);
+
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: true,
+        alpha: true,
+        powerPreference: 'high-performance',
+      });
+    } catch {
+      queueMicrotask(() => setViewMode('2d'));
+      return;
+    }
+
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.18;
+    container.innerHTML = '';
+    container.appendChild(renderer.domElement);
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.touchAction = 'pan-y';
+
+    const envMap = createStudioEnvironment(renderer);
+    scene.environment = envMap;
+
+    // Watchmaker's Bench 3-point studio lighting
+    const keyLight = new THREE.DirectionalLight('#fff6e5', 2.4);
+    keyLight.position.set(3.5, 4.5, 5.2);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight('#9ec5f0', 1.25);
+    rimLight.position.set(-4.5, 2.2, -2.5);
+    scene.add(rimLight);
+
+    const brassBounce = new THREE.PointLight('#d4af6a', 1.4, 14);
+    brassBounce.position.set(2.8, -2.8, 3.2);
+    scene.add(brassBounce);
+
+    const ambient = new THREE.AmbientLight('#8e95a0', 0.45);
+    scene.add(ambient);
+
+    // Build procedural watch rig
+    const rig: ProceduralWatchRig = buildProceduralWatch(watchClass);
+    scene.add(rig.root);
+
+    // Store original emissive values so brass highlight never corrupts rubies/lume
+    const originalEmissive = new Map<
+      THREE.MeshStandardMaterial,
+      { color: THREE.Color; intensity: number }
+    >();
+    rig.root.traverse((obj) => {
+      if (obj instanceof THREE.Mesh) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (m instanceof THREE.MeshStandardMaterial && !originalEmissive.has(m)) {
+            originalEmissive.set(m, {
+              color: m.emissive.clone(),
+              intensity: m.emissiveIntensity,
+            });
+          }
+        }
+      }
+    });
+
+    const brassHighlight = new THREE.Color('#D4AF6A');
+
+    // Raycaster & pointer drag state
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let isDragging = false;
+    let movedDuringDrag = false;
+    let pointerStartX = 0;
+    let pointerStartY = 0;
+    let dragStartRotY = 0;
+    let dragStartRotX = 0;
+
+    const getHitZone = (clientX: number, clientY: number): ZoneId | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const hits = raycaster.intersectObjects(rig.root.children, true);
+      for (const hit of hits) {
+        const zid = hit.object.userData.zoneId as ZoneId | undefined;
+        if (zid) return zid;
+      }
+      return null;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      isDragging = true;
+      movedDuringDrag = false;
+      pointerStartX = e.clientX;
+      pointerStartY = e.clientY;
+      dragStartRotY = rotTargetRef.current.y;
+      dragStartRotX = rotTargetRef.current.x;
+      renderer.domElement.setPointerCapture(e.pointerId);
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (isDragging) {
+        const dx = e.clientX - pointerStartX;
+        const dy = e.clientY - pointerStartY;
+        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+          movedDuringDrag = true;
+        }
+        rotTargetRef.current.y = dragStartRotY + dx * 0.0085;
+        rotTargetRef.current.x = Math.max(
+          -0.75,
+          Math.min(0.75, dragStartRotX + dy * 0.006),
+        );
+        renderer.domElement.style.cursor = 'grabbing';
+        return;
+      }
+
+      if (e.pointerType === 'mouse') {
+        const hit = getHitZone(e.clientX, e.clientY);
+        if (hit !== hoveredRef.current) {
+          hoveredRef.current = hit;
+          setHoveredZone(hit);
+          onHoverZoneRef.current?.(hit);
+        }
+        renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!isDragging) return;
+      isDragging = false;
+      if (renderer.domElement.hasPointerCapture(e.pointerId)) {
+        renderer.domElement.releasePointerCapture(e.pointerId);
+      }
+      renderer.domElement.style.cursor = hoveredRef.current ? 'pointer' : 'grab';
+
+      if (!movedDuringDrag) {
+        const hit = getHitZone(e.clientX, e.clientY);
+        if (hit) {
+          onToggleZoneRef.current(hit);
+        }
+      }
+    };
+
+    const onPointerLeave = () => {
+      if (!isDragging && hoveredRef.current !== null) {
+        hoveredRef.current = null;
+        setHoveredZone(null);
+        onHoverZoneRef.current?.(null);
+      }
+    };
+
+    const domEl = renderer.domElement;
+    domEl.addEventListener('pointerdown', onPointerDown);
+    domEl.addEventListener('pointermove', onPointerMove);
+    domEl.addEventListener('pointerup', onPointerUp);
+    domEl.addEventListener('pointercancel', onPointerUp);
+    domEl.addEventListener('pointerleave', onPointerLeave);
+
+    const resizeObserver = new ResizeObserver(() => {
+      const w = Math.max(1, container.clientWidth);
+      const h = Math.max(1, container.clientHeight);
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    });
+    resizeObserver.observe(container);
+
+    let rafId = 0;
+    const startTime = performance.now();
+
+    const animate = (now: number) => {
+      rafId = window.requestAnimationFrame(animate);
+      const elapsedSec = (now - startTime) / 1000;
+
+      // Exploded view 450ms cubic ease-out transition
+      const anim = explodeAnimRef.current;
+      if (anim) {
+        const t = Math.min(1, (now - anim.startMs) / 450);
+        explodeProgressRef.current =
+          anim.from + (anim.to - anim.from) * easeOutCubic(t);
+        if (t >= 1) {
+          explodeAnimRef.current = null;
+        }
+      }
+
+      const p = explodeProgressRef.current;
+      (Object.keys(rig.layers) as ZoneId[]).forEach((zoneId) => {
+        const z0 = rig.assembledZ[zoneId];
+        const z1 = rig.explodedZ[zoneId];
+        rig.layers[zoneId].position.z = z0 + (z1 - z0) * p;
+      });
+
+      // Smooth camera/rig rotation damping
+      const damp = reducedMotion ? 1 : 0.1;
+      rotCurrentRef.current.y +=
+        (rotTargetRef.current.y - rotCurrentRef.current.y) * damp;
+      rotCurrentRef.current.x +=
+        (rotTargetRef.current.x - rotCurrentRef.current.x) * damp;
+
+      rig.root.rotation.y = rotCurrentRef.current.y;
+      rig.root.rotation.x = rotCurrentRef.current.x;
+
+      // Adjust camera distance slightly when exploded so all 5 layers stay comfortably framed
+      const targetCamZ = 7.6 + p * 1.15;
+      camera.position.z += (targetCamZ - camera.position.z) * damp;
+
+      // Live mechanical movement animation (respects prefers-reduced-motion)
+      if (!reducedMotion) {
+        // 4 Hz (28,800 vph) smooth balance wheel oscillation
+        rig.animated.balanceWheel.rotation.z = Math.sin(elapsedSec * 25.13) * 0.55;
+        rig.animated.escapeWheel.rotation.z = -elapsedSec * 0.9;
+        rig.animated.centerGear.rotation.z = elapsedSec * 0.35;
+        rig.animated.secondsHand.rotation.z = -elapsedSec * ((Math.PI * 2) / 60);
+      }
+
+      // Warm brass highlight for selected / hovered zones
+      const selected = selectedRef.current;
+      const hovered = hoveredRef.current;
+      (Object.keys(rig.layers) as ZoneId[]).forEach((zoneId) => {
+        const isSelected = selected.has(zoneId);
+        const isHovered = hovered === zoneId;
+        rig.layers[zoneId].traverse((obj) => {
+          if (!(obj instanceof THREE.Mesh)) return;
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) {
+            if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+            const orig = originalEmissive.get(m);
+            if (!orig) continue;
+
+            if (isSelected) {
+              m.emissive.copy(brassHighlight);
+              m.emissiveIntensity = 0.42;
+            } else if (isHovered) {
+              m.emissive.copy(brassHighlight);
+              m.emissiveIntensity = 0.22;
+            } else {
+              m.emissive.copy(orig.color);
+              m.emissiveIntensity = orig.intensity;
+            }
+          }
+        });
+      });
+
+      renderer.render(scene, camera);
+    };
+
+    rafId = window.requestAnimationFrame(animate);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+      domEl.removeEventListener('pointerdown', onPointerDown);
+      domEl.removeEventListener('pointermove', onPointerMove);
+      domEl.removeEventListener('pointerup', onPointerUp);
+      domEl.removeEventListener('pointercancel', onPointerUp);
+      domEl.removeEventListener('pointerleave', onPointerLeave);
+      rig.dispose();
+      envMap.dispose();
+      renderer.dispose();
+    };
+  }, [watchClass, viewMode, webglAvailable]);
+
+  const nudgeRotation = (deltaY: number) => {
+    rotTargetRef.current.y += deltaY;
+  };
+
+  const resetCamera = () => {
+    rotTargetRef.current = exploded
+      ? { y: -0.78, x: -0.18 }
+      : { y: -0.24, x: -0.14 };
+  };
+
+  return (
+    <div
+      className={`relative overflow-hidden rounded-[10px] border border-line bg-bg ${className}`}
+    >
+      {/* Subtle radial watchmaker bench lamp glow behind the watch */}
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(circle at 50% 42%, rgba(212, 175, 106, 0.08) 0%, rgba(11, 12, 14, 0) 64%)',
+        }}
+        aria-hidden="true"
+      />
+
+      {/* Top toolbar overlay */}
+      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-surface/80 px-3 py-2">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleExploded}
+            aria-pressed={exploded}
+            className={`inline-flex items-center gap-1.5 rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              exploded
+                ? 'border-brass bg-brass text-bg'
+                : 'border-brass/60 bg-brass-soft text-brass hover:bg-brass hover:text-bg'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+            {exploded ? 'Assemble case' : 'Explode case'}
+          </button>
+
+          {hoveredZone && (
+            <span className="hidden sm:inline-flex items-center rounded-[6px] border border-line bg-bg px-2 py-1 font-mono text-[11px] text-brass">
+              {ZONE_NAMES[hoveredZone]}
+            </span>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1">
+          {viewMode === '3d' && (
+            <>
+              <button
+                type="button"
+                onClick={() => nudgeRotation(-0.45)}
+                aria-label="Rotate watch left"
+                title="Rotate left"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-line bg-raised text-muted hover:border-brass/60 hover:text-text cursor-pointer"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => nudgeRotation(0.45)}
+                aria-label="Rotate watch right"
+                title="Rotate right"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-line bg-raised text-muted hover:border-brass/60 hover:text-text cursor-pointer"
+              >
+                <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={resetCamera}
+                aria-label="Reset camera angle"
+                title="Reset view"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-line bg-raised text-muted hover:border-brass/60 hover:text-text cursor-pointer"
+              >
+                <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </>
+          )}
+
+          {webglAvailable && (
+            <button
+              type="button"
+              onClick={() => setViewMode((m) => (m === '3d' ? '2d' : '3d'))}
+              className="ml-1 inline-flex h-7 items-center gap-1 rounded-[6px] border border-line bg-raised px-2 font-mono text-[11px] text-muted hover:border-brass/60 hover:text-text cursor-pointer"
+              title={
+                viewMode === '3d'
+                  ? 'Switch to 2D technical schematic'
+                  : 'Switch to 3D interactive calibre'
+              }
+            >
+              {viewMode === '3d' ? (
+                <>
+                  <Grid2x2 className="h-3 w-3" aria-hidden="true" />
+                  <span>2D</span>
+                </>
+              ) : (
+                <>
+                  <Box className="h-3 w-3" aria-hidden="true" />
+                  <span>3D</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Viewport */}
+      {viewMode === '3d' && webglAvailable ? (
+        <div className="relative h-[340px] sm:h-[430px] w-full">
+          <div ref={containerRef} className="h-full w-full" />
+          <div className="pointer-events-none absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-[11px] text-muted">
+            <span className="font-mono">
+              Drag to inspect · Click any layer to select
+            </span>
+            <span className="hidden sm:inline font-mono text-brass/90">
+              {selectedZones.length > 0
+                ? `${selectedZones.length} zone(s) selected`
+                : '5 assemblies'}
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="p-3">
+          <WatchSchematic2D
+            watchClass={watchClass}
+            selectedZones={selectedZones}
+            activeZone={focusedZone}
+            onToggleZone={onToggleZone}
+            onHoverZone={onHoverZone}
+          />
+        </div>
+      )}
+    </div>
+  );
+}

@@ -70,17 +70,31 @@ export function BookingConfirmedPage() {
           <dd className="mt-0.5 text-text">{order.watchmaker.name}</dd>
         </div>
         <div>
-          <dt className="text-xs text-muted">Scheduled Start</dt>
+          <dt className="text-xs text-muted">Scheduled Intake</dt>
           <dd className="mt-0.5 font-mono text-xs text-text tabular-nums">
             {formatUtcDateTime(order.startsAt)}
           </dd>
         </div>
         <div>
           <dt className="text-xs text-muted">Estimated Completion</dt>
-          <dd className="mt-0.5 font-mono text-xs text-text tabular-nums">
+          <dd className="mt-0.5 font-mono text-xs text-brass tabular-nums">
             {formatUtcDateTime(order.endsAt)} ({formatDuration(order.totalMinutes)})
           </dd>
         </div>
+        <div>
+          <dt className="text-xs text-muted">Handoff</dt>
+          <dd className="mt-0.5 text-text">
+            {order.handoffMode === 'studio'
+              ? 'In-studio drop-off'
+              : 'Insured courier'}
+          </dd>
+        </div>
+        {order.notes && (
+          <div>
+            <dt className="text-xs text-muted">Notes</dt>
+            <dd className="mt-0.5 text-xs text-text">{order.notes}</dd>
+          </div>
+        )}
       </dl>
 
       <div className="border-t border-line pt-4">
@@ -95,7 +109,7 @@ export function BookingConfirmedPage() {
             >
               <span className="text-text">{item.serviceName}</span>
               <span className="font-mono text-xs text-muted tabular-nums">
-                {formatCurrency(item.price)}
+                {formatCurrency(item.price)} · {formatDuration(item.minutes)}
               </span>
             </li>
           ))}
@@ -109,7 +123,7 @@ export function BookingConfirmedPage() {
       </div>
 
       <div className="flex flex-wrap gap-3 pt-2">
-        <Link to="/workshop">
+        <Link to={`/workshop?order=${order.id}`}>
           <Button variant="primary">
             View in Workshop
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
