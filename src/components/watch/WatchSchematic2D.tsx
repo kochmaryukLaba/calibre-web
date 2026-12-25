@@ -27,6 +27,7 @@ interface WatchSchematic2DProps {
   onHoverZone?: (zoneId: ZoneId | null) => void;
   marks?: readonly IntakeMark[];
   interactive?: boolean;
+  borderless?: boolean;
   className?: string;
 }
 
@@ -38,6 +39,7 @@ export function WatchSchematic2D({
   onHoverZone,
   marks = [],
   interactive = true,
+  borderless = false,
   className = '',
 }: WatchSchematic2DProps) {
   const [hovered, setHovered] = useState<ZoneId | null>(null);
@@ -58,7 +60,11 @@ export function WatchSchematic2D({
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-[10px] border border-line bg-bg ${className}`}
+      className={`relative w-full overflow-hidden rounded-[12px] ${
+        borderless
+          ? 'bg-transparent'
+          : 'border border-white/[0.07] bg-bg/80'
+      } ${className}`}
     >
       <svg
         viewBox={schematic.viewBox}

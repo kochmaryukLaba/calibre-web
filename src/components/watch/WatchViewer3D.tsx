@@ -432,30 +432,28 @@ export function WatchViewer3D({
   };
 
   return (
-    <div
-      className={`relative overflow-hidden rounded-[10px] border border-line bg-bg ${className}`}
-    >
+    <div className={`relative overflow-hidden rounded-[12px] bg-bg ${className}`}>
       {/* Subtle radial watchmaker bench lamp glow behind the watch */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 42%, rgba(212, 175, 106, 0.08) 0%, rgba(11, 12, 14, 0) 64%)',
+            'radial-gradient(circle at 50% 45%, rgba(212, 175, 106, 0.09) 0%, rgba(11, 12, 14, 0) 68%)',
         }}
         aria-hidden="true"
       />
 
-      {/* Top toolbar overlay */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-b border-line/70 bg-surface/80 px-3 py-2">
-        <div className="flex items-center gap-2">
+      {/* Minimal floating controls (no heavy boxed toolbar) */}
+      <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-2">
+        <div className="pointer-events-auto flex items-center gap-2">
           <button
             type="button"
             onClick={onToggleExploded}
             aria-pressed={exploded}
-            className={`inline-flex items-center gap-1.5 rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 rounded-[6px] border px-3 py-1.5 text-xs font-medium backdrop-blur-md transition-colors cursor-pointer ${
               exploded
                 ? 'border-brass bg-brass text-bg'
-                : 'border-brass/60 bg-brass-soft text-brass hover:bg-brass hover:text-bg'
+                : 'border-brass/45 bg-bg/65 text-brass hover:bg-brass hover:text-bg'
             }`}
           >
             <Layers className="h-3.5 w-3.5" aria-hidden="true" />
@@ -463,13 +461,13 @@ export function WatchViewer3D({
           </button>
 
           {hoveredZone && (
-            <span className="hidden sm:inline-flex items-center rounded-[6px] border border-line bg-bg px-2 py-1 font-mono text-[11px] text-brass">
+            <span className="hidden sm:inline-flex items-center rounded-[6px] border border-white/[0.08] bg-bg/70 px-2.5 py-1 font-mono text-[11px] text-brass backdrop-blur-md">
               {ZONE_NAMES[hoveredZone]}
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1">
+        <div className="pointer-events-auto flex items-center gap-1">
           {viewMode === '3d' && (
             <>
               <button
@@ -477,7 +475,7 @@ export function WatchViewer3D({
                 onClick={() => nudgeRotation(-0.45)}
                 aria-label="Rotate watch left"
                 title="Rotate left"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-line bg-raised text-muted hover:border-brass/60 hover:text-text cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-white/[0.08] bg-bg/65 text-muted backdrop-blur-md hover:border-brass/50 hover:text-text cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -486,7 +484,7 @@ export function WatchViewer3D({
                 onClick={() => nudgeRotation(0.45)}
                 aria-label="Rotate watch right"
                 title="Rotate right"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-line bg-raised text-muted hover:border-brass/60 hover:text-text cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-white/[0.08] bg-bg/65 text-muted backdrop-blur-md hover:border-brass/50 hover:text-text cursor-pointer"
               >
                 <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -495,7 +493,7 @@ export function WatchViewer3D({
                 onClick={resetCamera}
                 aria-label="Reset camera angle"
                 title="Reset view"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-line bg-raised text-muted hover:border-brass/60 hover:text-text cursor-pointer"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-white/[0.08] bg-bg/65 text-muted backdrop-blur-md hover:border-brass/50 hover:text-text cursor-pointer"
               >
                 <Compass className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -506,7 +504,7 @@ export function WatchViewer3D({
             <button
               type="button"
               onClick={() => setViewMode((m) => (m === '3d' ? '2d' : '3d'))}
-              className="ml-1 inline-flex h-7 items-center gap-1 rounded-[6px] border border-line bg-raised px-2 font-mono text-[11px] text-muted hover:border-brass/60 hover:text-text cursor-pointer"
+              className="ml-1 inline-flex h-7 items-center gap-1 rounded-[6px] border border-white/[0.08] bg-bg/65 px-2 font-mono text-[11px] text-muted backdrop-blur-md hover:border-brass/50 hover:text-text cursor-pointer"
               title={
                 viewMode === '3d'
                   ? 'Switch to 2D technical schematic'
@@ -531,27 +529,26 @@ export function WatchViewer3D({
 
       {/* Viewport */}
       {viewMode === '3d' && webglAvailable ? (
-        <div className="relative h-[340px] sm:h-[430px] w-full">
+        <div className="relative h-[380px] sm:h-[490px] w-full">
           <div ref={containerRef} className="h-full w-full" />
-          <div className="pointer-events-none absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-[11px] text-muted">
+          <div className="pointer-events-none absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-[11px] text-muted/85">
             <span className="font-mono">
-              Drag to inspect · Click any layer to select
+              Drag to inspect · Click any layer
             </span>
             <span className="hidden sm:inline font-mono text-brass/90">
               {selectedZones.length > 0
-                ? `${selectedZones.length} zone(s) selected`
+                ? `${selectedZones.length} assembly selected`
                 : '5 assemblies'}
             </span>
           </div>
         </div>
       ) : (
-        <div className="p-3">
+        <div className="pt-12 p-3">
           <WatchSchematic2D
             watchClass={watchClass}
             selectedZones={selectedZones}
             activeZone={focusedZone}
             onToggleZone={onToggleZone}
-            onHoverZone={onHoverZone}
           />
         </div>
       )}

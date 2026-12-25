@@ -8,7 +8,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Package,
   Shield,
   Sparkles,
   Truck,
@@ -361,81 +360,40 @@ export function BookPage() {
         </ol>
       </div>
 
-      {/* Main 2-column grid (Content + Sticky Summary) */}
-      <div className="grid gap-6 lg:grid-cols-[1fr_340px] lg:items-start">
-        <div className="min-w-0 space-y-6">
+      {/* Main 2-column grid: Left = 3D Watch Stage, Right = Single Unified Services & Price Panel */}
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_390px] lg:items-start">
+        <div className="min-w-0 space-y-5">
           {/* =============================================================== */}
-          {/* STEP 1: WATCH CLASS, 3D EXPLODED VIEW & STREAMLINED SERVICES    */}
+          {/* STEP 1 LEFT: WATCH CLASS + 3D EXPLODED VIEW + SUBTLE PRESETS    */}
           {/* =============================================================== */}
           {step === 1 && (
             <>
-              {/* Compact top bar: Watch class pills + quick package presets */}
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <div
-                  role="radiogroup"
-                  aria-label="Watch class"
-                  className="inline-flex rounded-[8px] border border-white/[0.08] bg-surface p-0.5 self-start"
-                >
-                  {catalog.watchClasses.map((wc) => {
-                    const active = watchClass === wc.id;
-                    return (
-                      <button
-                        key={wc.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => handleClassChange(wc.id)}
-                        className={`rounded-[6px] px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-brass text-bg'
-                            : 'text-muted hover:text-text'
-                        }`}
-                      >
-                        {wc.name}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div
-                  role="group"
-                  aria-label="Quick packages"
-                  className="flex flex-wrap items-center gap-1.5"
-                >
-                  <Sparkles
-                    className="h-3.5 w-3.5 text-brass mr-0.5"
-                    aria-hidden="true"
-                  />
-                  {catalog.packages.map((pkg) => {
-                    const pkgQuote = calculatePackageQuote(
-                      catalog,
-                      pkg.id,
-                      watchClass,
-                    );
-                    const isActive = activePackageId === pkg.id;
-                    return (
-                      <button
-                        key={pkg.id}
-                        type="button"
-                        aria-pressed={isActive}
-                        onClick={() => applyPackage(pkg.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-xs transition-colors cursor-pointer ${
-                          isActive
-                            ? 'border-brass bg-brass-soft text-text'
-                            : 'border-white/[0.08] bg-surface/60 text-muted hover:border-brass/40 hover:text-text'
-                        }`}
-                      >
-                        <span>{pkg.name}</span>
-                        <span className="font-mono text-[11px] text-brass tabular-nums">
-                          {formatCurrency(pkgQuote.total)}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+              <div
+                role="radiogroup"
+                aria-label="Watch class"
+                className="flex flex-wrap gap-2"
+              >
+                {catalog.watchClasses.map((wc) => {
+                  const active = watchClass === wc.id;
+                  return (
+                    <button
+                      key={wc.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => handleClassChange(wc.id)}
+                      className={`rounded-[6px] px-3.5 py-2 text-xs font-medium transition-all cursor-pointer ${
+                        active
+                          ? 'bg-brass text-bg'
+                          : 'bg-white/[0.04] text-muted hover:bg-white/[0.08] hover:text-text'
+                      }`}
+                    >
+                      {wc.name}
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Hero 3D Watch Viewer */}
               <WatchViewer3D
                 watchClass={watchClass}
                 selectedZones={selectedZones}
@@ -445,143 +403,38 @@ export function BookPage() {
                 onToggleZone={handleToggleZoneFromModel}
               />
 
-              {/* Single clean unified service list (replaces 4 stacked card grids) */}
-              <div className="rounded-[10px] border border-white/[0.07] bg-surface/60 overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
-                  <span className="text-xs font-medium uppercase tracking-wider text-muted">
-                    Bench Operations (Synced with 3D Layers)
-                  </span>
-                  <span className="font-mono text-[11px] text-muted">
-                    Click any row or 3D assembly
-                  </span>
-                </div>
-
-                <div className="divide-y divide-white/[0.06]">
-                  {zoneServices.map((svc) => {
-                    const zoneId = svc.zones[0];
-                    const zone = catalog.zones.find((z) => z.id === zoneId);
-                    const priced = calculateLineItem(catalog, watchClass, {
-                      serviceId: svc.id,
-                      zoneId,
-                    });
-                    const checked = selectionKeys.has(
-                      selectionKey({ serviceId: svc.id, zoneId }),
-                    );
-
-                    return (
-                      <button
-                        key={svc.id}
-                        type="button"
-                        role="checkbox"
-                        aria-checked={checked}
-                        onClick={() => toggleService(svc.id, zoneId)}
-                        className={`flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors cursor-pointer ${
-                          checked
-                            ? 'bg-brass-soft/70'
-                            : 'hover:bg-white/[0.025]'
-                        }`}
-                      >
-                        <div className="flex items-start gap-3 min-w-0">
-                          <span
-                            className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
-                              checked
-                                ? 'border-brass bg-brass text-bg'
-                                : 'border-line bg-bg'
-                            }`}
-                            aria-hidden="true"
-                          >
-                            {checked && <Check className="h-3 w-3" />}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                              <span className="text-sm font-medium text-text">
-                                {svc.name}
-                              </span>
-                              <span className="font-mono text-[10px] uppercase tracking-wider text-brass/90">
-                                0{zone?.layerOrder} · {zone?.name}
-                              </span>
-                            </div>
-                            <p className="mt-0.5 text-xs text-muted truncate sm:whitespace-normal">
-                              {svc.shortDescription}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="text-right font-mono text-xs tabular-nums shrink-0">
-                          <div className="font-medium text-text">
-                            {formatCurrency(priced.price)}
-                          </div>
-                          <div className="text-[11px] text-muted">
-                            {formatDuration(priced.minutes)}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-
-                  <div className="flex items-center gap-1.5 bg-bg/40 px-4 py-2 text-[11px] font-medium uppercase tracking-wider text-muted">
-                    <Package
-                      className="h-3.5 w-3.5 text-brass"
-                      aria-hidden="true"
-                    />
-                    Whole-Watch Care
-                  </div>
-
-                  {watchServices.map((svc) => {
-                    const priced = calculateLineItem(catalog, watchClass, {
-                      serviceId: svc.id,
-                      zoneId: null,
-                    });
-                    const checked = selectionKeys.has(
-                      selectionKey({ serviceId: svc.id, zoneId: null }),
-                    );
-
-                    return (
-                      <button
-                        key={svc.id}
-                        type="button"
-                        role="checkbox"
-                        aria-checked={checked}
-                        onClick={() => toggleService(svc.id, null)}
-                        className={`flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors cursor-pointer ${
-                          checked
-                            ? 'bg-brass-soft/70'
-                            : 'hover:bg-white/[0.025]'
-                        }`}
-                      >
-                        <div className="flex items-start gap-3 min-w-0">
-                          <span
-                            className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
-                              checked
-                                ? 'border-brass bg-brass text-bg'
-                                : 'border-line bg-bg'
-                            }`}
-                            aria-hidden="true"
-                          >
-                            {checked && <Check className="h-3 w-3" />}
-                          </span>
-                          <div className="min-w-0">
-                            <div className="text-sm font-medium text-text">
-                              {svc.name}
-                            </div>
-                            <p className="mt-0.5 text-xs text-muted truncate sm:whitespace-normal">
-                              {svc.shortDescription}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="text-right font-mono text-xs tabular-nums shrink-0">
-                          <div className="font-medium text-text">
-                            {formatCurrency(priced.price)}
-                          </div>
-                          <div className="text-[11px] text-muted">
-                            {formatDuration(priced.minutes)}
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+              {/* Subtle inline package presets (no extra cards) */}
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
+                <span className="inline-flex items-center gap-1.5 text-muted/80">
+                  <Sparkles
+                    className="h-3.5 w-3.5 text-brass"
+                    aria-hidden="true"
+                  />
+                  Presets:
+                </span>
+                {catalog.packages.map((pkg) => {
+                  const pkgQuote = calculatePackageQuote(
+                    catalog,
+                    pkg.id,
+                    watchClass,
+                  );
+                  const isActive = activePackageId === pkg.id;
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => applyPackage(pkg.id)}
+                      className={`transition-colors underline-offset-4 cursor-pointer ${
+                        isActive
+                          ? 'text-brass underline font-medium'
+                          : 'text-muted hover:text-text hover:underline'
+                      }`}
+                    >
+                      {pkg.name} ({formatCurrency(pkgQuote.total)})
+                    </button>
+                  );
+                })}
               </div>
             </>
           )}
@@ -983,115 +836,189 @@ export function BookPage() {
         </div>
 
         {/* ================================================================= */}
-        {/* STICKY LIVE SUMMARY SIDEBAR                                       */}
+        {/* SINGLE UNIFIED RIGHT PANEL (Services on Step 1 + Live Estimate)   */}
         {/* ================================================================= */}
         <aside className="lg:sticky lg:top-20">
-          <Panel className="p-5 space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted">
-                Service Estimate
-              </span>
-              <span className="font-mono text-xs text-brass">
-                {catalog.watchClasses.find((c) => c.id === watchClass)?.name}
-              </span>
-            </div>
-
-            <div className="flex items-baseline justify-between border-y border-line py-3.5 font-mono tabular-nums">
-              <div>
-                <div className="text-3xl font-semibold text-brass">
-                  {formatCurrency(quote.total)}
+          <div className="rounded-[12px] border border-white/[0.07] bg-surface/75 backdrop-blur-md overflow-hidden">
+            {step === 1 && (
+              <div className="divide-y divide-white/[0.06] px-4 pt-3 pb-2">
+                <div className="pb-2.5">
+                  <div className="text-xs font-medium uppercase tracking-wider text-muted">
+                    Services
+                  </div>
                 </div>
-                <div className="mt-0.5 text-xs text-muted">
-                  {quote.items.length} service(s) selected
-                </div>
-              </div>
-              <div className="text-right">
-                <div className="text-sm font-medium text-text">
-                  {formatDuration(quote.totalMinutes)}
-                </div>
-                <div className="text-[11px] text-muted">bench time</div>
-              </div>
-            </div>
 
-            {/* Expandable line-item breakdown */}
-            <div>
-              <button
-                type="button"
-                aria-expanded={breakdownOpen}
-                onClick={() => setBreakdownOpen((o) => !o)}
-                className="flex w-full items-center justify-between text-xs font-medium text-muted hover:text-text cursor-pointer"
-              >
-                <span>Itemized breakdown</span>
-                {breakdownOpen ? (
-                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
+                {zoneServices.map((svc) => {
+                  const zoneId = svc.zones[0];
+                  const priced = calculateLineItem(catalog, watchClass, {
+                    serviceId: svc.id,
+                    zoneId,
+                  });
+                  const checked = selectionKeys.has(
+                    selectionKey({ serviceId: svc.id, zoneId }),
+                  );
 
-              {breakdownOpen && (
-                <ul className="mt-3 space-y-2 border-t border-line pt-3 text-xs">
-                  {quote.items.length === 0 ? (
-                    <li className="text-muted">No services selected yet.</li>
-                  ) : (
-                    quote.items.map((item) => (
-                      <li
-                        key={`${item.serviceId}-${item.zoneId ?? 'watch'}`}
-                        className="flex items-start justify-between gap-2"
-                      >
-                        <span className="text-text/90">{item.serviceName}</span>
-                        <span className="font-mono text-muted tabular-nums shrink-0">
-                          {formatCurrency(item.price)}
+                  return (
+                    <button
+                      key={svc.id}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={checked}
+                      onClick={() => toggleService(svc.id, zoneId)}
+                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition-colors hover:text-brass cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
+                            checked
+                              ? 'border-brass bg-brass text-bg'
+                              : 'border-white/20 bg-bg/60'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {checked && <Check className="h-3 w-3" />}
                         </span>
-                      </li>
-                    ))
-                  )}
+                        <span
+                          className={`text-xs sm:text-sm truncate ${
+                            checked ? 'text-text font-medium' : 'text-muted'
+                          }`}
+                        >
+                          {svc.name}
+                        </span>
+                      </span>
+                      <span className="font-mono text-xs text-text/90 tabular-nums shrink-0">
+                        {formatCurrency(priced.price)}
+                      </span>
+                    </button>
+                  );
+                })}
+
+                {watchServices.map((svc) => {
+                  const priced = calculateLineItem(catalog, watchClass, {
+                    serviceId: svc.id,
+                    zoneId: null,
+                  });
+                  const checked = selectionKeys.has(
+                    selectionKey({ serviceId: svc.id, zoneId: null }),
+                  );
+
+                  return (
+                    <button
+                      key={svc.id}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={checked}
+                      onClick={() => toggleService(svc.id, null)}
+                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition-colors hover:text-brass cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
+                            checked
+                              ? 'border-brass bg-brass text-bg'
+                              : 'border-white/20 bg-bg/60'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {checked && <Check className="h-3 w-3" />}
+                        </span>
+                        <span
+                          className={`text-xs sm:text-sm truncate ${
+                            checked ? 'text-text font-medium' : 'text-muted'
+                          }`}
+                        >
+                          {svc.name}
+                        </span>
+                      </span>
+                      <span className="font-mono text-xs text-text/90 tabular-nums shrink-0">
+                        {formatCurrency(priced.price)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="border-t border-white/[0.06] bg-bg/45 p-4 space-y-3.5">
+              <div className="flex items-baseline justify-between font-mono tabular-nums">
+                <div>
+                  <div className="text-2xl font-semibold text-brass">
+                    {formatCurrency(quote.total)}
+                  </div>
+                  <div className="text-[11px] text-muted">
+                    {formatDuration(quote.totalMinutes)} bench time
+                  </div>
+                </div>
+
+                {step > 1 && (
+                  <button
+                    type="button"
+                    aria-expanded={breakdownOpen}
+                    onClick={() => setBreakdownOpen((o) => !o)}
+                    className="inline-flex items-center gap-1 text-xs text-muted hover:text-text cursor-pointer"
+                  >
+                    <span>{quote.items.length} items</span>
+                    {breakdownOpen ? (
+                      <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                  </button>
+                )}
+              </div>
+
+              {step > 1 && breakdownOpen && (
+                <ul className="space-y-1.5 border-t border-white/[0.06] pt-2.5 text-xs">
+                  {quote.items.map((item) => (
+                    <li
+                      key={`${item.serviceId}-${item.zoneId ?? 'watch'}`}
+                      className="flex items-start justify-between gap-2"
+                    >
+                      <span className="text-text/90">{item.serviceName}</span>
+                      <span className="font-mono text-muted tabular-nums shrink-0">
+                        {formatCurrency(item.price)}
+                      </span>
+                    </li>
+                  ))}
                 </ul>
               )}
+
+              {selectedSlot && (
+                <div className="space-y-1 border-t border-white/[0.06] pt-2.5 text-xs">
+                  <div className="flex justify-between">
+                    <span className="text-muted">Master</span>
+                    <span className="text-text font-medium">
+                      {selectedWatchmaker?.name}
+                    </span>
+                  </div>
+                  <div className="flex justify-between font-mono tabular-nums">
+                    <span className="text-muted">Intake</span>
+                    <span className="text-text">
+                      {formatUtcDateTime(selectedSlot.startsAt)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between font-mono tabular-nums">
+                    <span className="text-muted">Est. ready</span>
+                    <span className="text-brass">
+                      {formatUtcDateTime(selectedSlot.endsAt)}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {step === 1 && (
+                <Button
+                  variant="primary"
+                  className="w-full"
+                  disabled={!canGoStep2}
+                  onClick={() => setStep(2)}
+                >
+                  Choose Time
+                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                </Button>
+              )}
             </div>
-
-            {/* Selected schedule summary */}
-            {selectedSlot && (
-              <div className="rounded-[6px] border border-line bg-bg p-3 text-xs space-y-1">
-                <div className="flex justify-between">
-                  <span className="text-muted">Master</span>
-                  <span className="text-text font-medium">
-                    {selectedWatchmaker?.name}
-                  </span>
-                </div>
-                <div className="flex justify-between font-mono tabular-nums">
-                  <span className="text-muted">Intake</span>
-                  <span className="text-text">
-                    {formatUtcDateTime(selectedSlot.startsAt)}
-                  </span>
-                </div>
-                <div className="flex justify-between font-mono tabular-nums">
-                  <span className="text-muted">Est. ready</span>
-                  <span className="text-brass">
-                    {formatUtcDateTime(selectedSlot.endsAt)}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-muted">Handoff</span>
-                  <span className="text-text">
-                    {handoffMode === 'studio' ? 'In-studio' : 'Insured courier'}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {step === 1 && (
-              <Button
-                variant="primary"
-                className="w-full"
-                disabled={!canGoStep2}
-                onClick={() => setStep(2)}
-              >
-                Choose Watchmaker &amp; Slot
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            )}
-          </Panel>
+          </div>
         </aside>
       </div>
     </div>

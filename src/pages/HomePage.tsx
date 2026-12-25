@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import { calculatePackageQuote } from '../domain/price.ts';
 import { formatCurrency, formatDuration } from '../domain/format.ts';
-import type { WatchClassId } from '../domain/types.ts';
+import type { WatchClassId, ZoneId } from '../domain/types.ts';
 import { HeroLoupe } from '../components/hero/HeroLoupe.tsx';
+import { WatchSchematic2D } from '../components/watch/WatchSchematic2D.tsx';
 import { Button } from '../components/ui/Button.tsx';
 
 const WORKFLOW_STEPS = [
@@ -27,137 +28,176 @@ const WORKFLOW_STEPS = [
   },
 ] as const;
 
-function SoftDivider() {
-  return (
-    <div
-      className="mx-auto h-px w-full max-w-[1320px] bg-gradient-to-r from-transparent via-white/[0.1] to-transparent"
-      aria-hidden="true"
-    />
-  );
-}
-
 export function HomePage() {
   const { catalog } = useData();
   const [pkgClass, setPkgClass] = useState<WatchClassId>('chronograph');
+  const [selectedPkgId, setSelectedPkgId] = useState<string>(
+    catalog.packages[1]?.id ?? catalog.packages[0]?.id ?? 'full_overhaul',
+  );
+
+  const packagesWithQuotes = useMemo(
+    () =>
+      catalog.packages.map((pkg) => {
+        const quote = calculatePackageQuote(catalog, pkg.id, pkgClass);
+        const litZones = Array.from(
+          new Set(
+            pkg.items
+              .map((item) => item.zoneId)
+              .filter((z): z is ZoneId => z !== null),
+          ),
+        );
+        return { pkg, quote, litZones };
+      }),
+    [catalog, pkgClass],
+  );
+
+  const activePackage =
+    packagesWithQuotes.find((p) => p.pkg.id === selectedPkgId) ??
+    packagesWithQuotes[0];
 
   return (
     <div className="bg-bg">
-      {/* 1. Full-Bleed Wow Hero — Loupe 2.5x + Live Timegrapher + Web Audio + Perform Overhaul */}
+      {/* 1. Full-Bleed Wow Hero — seamless fade into page background */}
       <HeroLoupe />
 
-      {/* 2. Curated Service Packages (open, borderless editorial layout with translucent surfaces) */}
-      <section aria-labelledby="packages-heading" className="relative">
-        <SoftDivider />
-        <div className="mx-auto max-w-[1320px] px-4 py-16 sm:px-8 sm:py-24">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h2
-                id="packages-heading"
-                className="font-display text-3xl font-semibold text-text sm:text-4xl"
-              >
-                Transparent pricing by calibre
-              </h2>
-              <p className="mt-2 max-w-xl text-sm text-muted sm:text-base">
-                Choose your watch class and a curated bench package. Individual
-                assemblies can be tailored in 3D during booking.
-              </p>
-            </div>
-
-            <div
-              role="group"
-              aria-label="Watch class for package pricing"
-              className="inline-flex self-start rounded-[8px] border border-white/[0.08] bg-white/[0.03] p-0.5 backdrop-blur-xs sm:self-auto"
+      {/* 2. Packages: Zero boxed cards — live highlighted schematic left + open radio list right (halden-detailing rhythm) */}
+      <section
+        aria-labelledby="packages-heading"
+        className="relative"
+        style={{
+          background:
+            'radial-gradient(55% 65% at 22% 52%, rgba(212, 175, 106, 0.05) 0%, rgba(11, 12, 14, 0) 72%)',
+        }}
+      >
+        <div className="mx-auto max-w-[1320px] px-4 py-20 sm:px-8 sm:py-28">
+          <div className="max-w-xl">
+            <h2
+              id="packages-heading"
+              className="font-display text-3xl font-semibold text-text sm:text-5xl"
             >
-              {catalog.watchClasses.map((wc) => (
-                <button
-                  key={wc.id}
-                  type="button"
-                  aria-pressed={pkgClass === wc.id}
-                  onClick={() => setPkgClass(wc.id)}
-                  className={`rounded-[6px] px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-                    pkgClass === wc.id
-                      ? 'bg-brass text-bg'
-                      : 'text-muted hover:text-text'
-                  }`}
-                >
-                  {wc.name}
-                </button>
-              ))}
-            </div>
+              Price for your calibre
+            </h2>
+            <p className="mt-3 text-sm text-muted sm:text-base">
+              Pick a watch class and package. The schematic highlights which
+              assemblies are serviced; every item can be adjusted in 3D.
+            </p>
           </div>
 
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {catalog.packages.map((pkg) => {
-              const quote = calculatePackageQuote(catalog, pkg.id, pkgClass);
-              return (
-                <div
-                  key={pkg.id}
-                  className="group relative flex flex-col justify-between rounded-[12px] border border-white/[0.06] bg-gradient-to-b from-white/[0.035] to-white/[0.01] p-6 transition-all duration-300 hover:border-brass/35 hover:from-brass/[0.05]"
-                >
-                  <div>
-                    <h3 className="font-display text-2xl font-semibold text-text">
-                      {pkg.name}
-                    </h3>
-                    <p className="mt-2 text-xs leading-relaxed text-muted">
-                      {pkg.tagline}
-                    </p>
+          <div className="mt-10 grid items-center gap-10 lg:grid-cols-[7fr_5fr] lg:gap-16">
+            {/* Left: Borderless live schematic lighting up the selected package's zones */}
+            <div className="relative rounded-[16px] bg-white/[0.018] p-2 sm:p-4 shadow-[inset_0_0_40px_rgba(255,255,255,0.02)]">
+              <WatchSchematic2D
+                watchClass={pkgClass}
+                selectedZones={activePackage?.litZones ?? []}
+                interactive={false}
+                borderless
+              />
+            </div>
 
-                    <ul className="mt-6 space-y-2.5 pt-4 text-xs text-muted border-t border-white/[0.06]">
-                      {quote.items.map((item) => (
-                        <li
-                          key={`${item.serviceId}-${item.zoneId ?? 'watch'}`}
-                          className="flex items-center justify-between gap-2"
+            {/* Right: Class chips + clean borderless radio rows */}
+            <div>
+              <fieldset className="mb-7 flex flex-wrap gap-2">
+                <legend className="mb-3 text-xs uppercase tracking-wider text-muted">
+                  Watch class
+                </legend>
+                {catalog.watchClasses.map((wc) => {
+                  const active = wc.id === pkgClass;
+                  return (
+                    <button
+                      key={wc.id}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setPkgClass(wc.id)}
+                      className={`rounded-[6px] px-3.5 py-2 text-xs font-medium transition-all cursor-pointer ${
+                        active
+                          ? 'bg-brass text-bg shadow-[0_0_20px_rgba(212,175,106,0.25)]'
+                          : 'bg-white/[0.04] text-muted hover:bg-white/[0.08] hover:text-text'
+                      }`}
+                    >
+                      {wc.name}
+                    </button>
+                  );
+                })}
+              </fieldset>
+
+              <fieldset className="divide-y divide-white/[0.06]">
+                <legend className="sr-only">Service package</legend>
+                {packagesWithQuotes.map(({ pkg, quote }) => {
+                  const checked = pkg.id === activePackage?.pkg.id;
+                  return (
+                    <label
+                      key={pkg.id}
+                      className="group grid cursor-pointer grid-cols-[1.25rem_1fr_auto] gap-x-4 py-5 transition-colors"
+                    >
+                      <input
+                        type="radio"
+                        name="home-package"
+                        checked={checked}
+                        onChange={() => setSelectedPkgId(pkg.id)}
+                        className="mt-1 h-4 w-4 accent-brass cursor-pointer"
+                      />
+                      <span>
+                        <span
+                          className={`block font-display text-2xl font-semibold transition-colors ${
+                            checked
+                              ? 'text-brass'
+                              : 'text-text group-hover:text-brass/80'
+                          }`}
                         >
-                          <span className="truncate text-text/85">
-                            {item.serviceName}
-                          </span>
-                          <span className="font-mono text-[11px] tabular-nums shrink-0 text-muted">
-                            {formatCurrency(item.price)}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                          {pkg.name}
+                        </span>
+                        <span className="mt-1.5 block space-y-0.5 text-xs text-muted">
+                          {quote.items.map((item) => (
+                            <span
+                              key={`${item.serviceId}-${item.zoneId ?? 'w'}`}
+                              className="block"
+                            >
+                              {item.serviceName}
+                            </span>
+                          ))}
+                        </span>
+                      </span>
+                      <span className="text-right font-mono tabular-nums">
+                        <span className="block text-lg font-medium text-text">
+                          {formatCurrency(quote.total)}
+                        </span>
+                        <span className="mt-1 block text-xs text-muted">
+                          {formatDuration(quote.totalMinutes)}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </fieldset>
 
-                  <div className="mt-7 flex items-end justify-between border-t border-white/[0.06] pt-4">
-                    <div className="font-mono tabular-nums">
-                      <div className="text-2xl font-medium text-brass">
-                        {formatCurrency(quote.total)}
-                      </div>
-                      <div className="text-[11px] text-muted">
-                        {formatDuration(quote.totalMinutes)} bench time
-                      </div>
-                    </div>
-
-                    <Link to={`/book?class=${pkgClass}&package=${pkg.id}`}>
-                      <Button variant="secondary" size="sm">
-                        Configure
-                        <ArrowRight
-                          className="h-3.5 w-3.5"
-                          aria-hidden="true"
-                        />
-                      </Button>
-                    </Link>
-                  </div>
+              {activePackage && (
+                <div className="mt-7">
+                  <Link
+                    to={`/book?class=${pkgClass}&package=${activePackage.pkg.id}`}
+                  >
+                    <Button variant="primary" className="h-12 w-full px-7 sm:w-auto">
+                      Book with {activePackage.pkg.name}
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </Link>
                 </div>
-              );
-            })}
+              )}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* 3. Studio Workflow (open typographic list without heavy boxes) */}
+      {/* 3. Studio Workflow (pure typography & air, no boxes or sharp borders) */}
       <section aria-labelledby="workflow-heading">
-        <SoftDivider />
-        <div className="mx-auto grid max-w-[1320px] gap-10 px-4 py-16 sm:px-8 sm:py-24 lg:grid-cols-[5fr_7fr] lg:gap-16">
+        <div className="mx-auto grid max-w-[1320px] gap-10 px-4 py-20 sm:px-8 sm:py-28 lg:grid-cols-[5fr_7fr] lg:gap-16">
           <div>
             <h2
               id="workflow-heading"
-              className="font-display text-3xl font-semibold text-text sm:text-4xl"
+              className="font-display text-3xl font-semibold text-text sm:text-5xl"
             >
               Inside the watchmaker&apos;s bench
             </h2>
-            <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted">
+            <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted sm:text-base">
               One master watchmaker handles your timepiece from intake to final
               timing certification.
             </p>
@@ -171,7 +211,7 @@ export function HomePage() {
               >
                 <span
                   aria-hidden="true"
-                  className="font-display text-xl text-brass/90"
+                  className="font-display text-xl text-brass/85"
                 >
                   0{index + 1}
                 </span>
@@ -187,17 +227,15 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 4. Soft Ambient Final CTA */}
+      {/* 4. Ambient Seamless Final CTA */}
       <section
         aria-labelledby="cta-heading"
-        className="relative overflow-hidden"
         style={{
           background:
-            'radial-gradient(60% 100% at 80% 50%, rgba(212, 175, 106, 0.07) 0%, rgba(11, 12, 14, 0) 75%)',
+            'radial-gradient(55% 110% at 82% 55%, rgba(212, 175, 106, 0.08) 0%, rgba(11, 12, 14, 0) 74%)',
         }}
       >
-        <SoftDivider />
-        <div className="mx-auto flex max-w-[1320px] flex-col gap-6 px-4 py-16 sm:px-8 sm:py-20 lg:flex-row lg:items-end lg:justify-between">
+        <div className="mx-auto flex max-w-[1320px] flex-col gap-6 px-4 py-20 sm:px-8 sm:py-24 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h2
               id="cta-heading"

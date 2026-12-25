@@ -93,7 +93,7 @@ export function TimegrapherHud({
 
   return (
     <div
-      className="rounded-[10px] border border-line/90 bg-bg/80 p-3 backdrop-blur-xs"
+      className="rounded-[12px] border border-white/[0.07] bg-bg/55 p-3 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]"
       aria-live="polite"
     >
       <div className="flex items-center justify-between gap-4 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">

@@ -161,7 +161,7 @@ function createPerlageTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Procedural 904L satin-brushed steel grain texture (linear hairline striations for roughness + bump).
+ * Procedural 904L satin-brushed steel grain texture (linear hairline striations for color, roughness & bump).
  */
 function createBrushedSteelTexture(): THREE.CanvasTexture {
   const size = 512;
@@ -170,29 +170,75 @@ function createBrushedSteelTexture(): THREE.CanvasTexture {
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
 
-  ctx.fillStyle = '#888888';
+  ctx.fillStyle = '#c4cad4';
   ctx.fillRect(0, 0, size, size);
 
-  // Fine directional brushed steel micro-grooves
+  // Fine directional brushed steel micro-grooves (high contrast so light pulls across the grain)
   for (let y = 0; y < size; y++) {
-    const v = 108 + Math.floor((Math.sin(y * 1.7) * 0.5 + Math.cos(y * 5.3) * 0.5) * 44);
-    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    const wave =
+      Math.sin(y * 1.9) * 0.45 +
+      Math.cos(y * 4.7) * 0.35 +
+      Math.sin(y * 11.3) * 0.2;
+    const v = Math.max(120, Math.min(248, Math.round(188 + wave * 52)));
+    ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
     ctx.fillRect(0, y, size, 1);
   }
-  // Subtle micro-scratches across brush grain for metallic realism
-  for (let i = 0; i < 420; i++) {
-    const y = (i * 19.3) % size;
-    const x = (i * 73.1) % size;
-    const len = 60 + ((i * 31) % 180);
-    const bright = i % 2 === 0 ? 185 : 75;
-    ctx.fillStyle = `rgba(${bright},${bright},${bright},0.35)`;
+  for (let i = 0; i < 650; i++) {
+    const y = (i * 13.7) % size;
+    const x = (i * 71.3) % size;
+    const len = 80 + ((i * 37) % 240);
+    const bright = i % 2 === 0 ? 245 : 105;
+    ctx.fillStyle = `rgba(${bright},${bright},${bright},0.42)`;
     ctx.fillRect(x, y, len, 1);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(2, 2);
+  tex.repeat.set(3, 3);
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/**
+ * Procedural radial satin-brushed steel texture for circular case tops & bezels.
+ */
+function createRadialSteelTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const cx = size / 2;
+  const cy = size / 2;
+
+  ctx.fillStyle = '#cbd1db';
+  ctx.fillRect(0, 0, size, size);
+
+  // Concentric lathe-turned circular brushing grooves
+  for (let r = 8; r < size * 0.72; r += 1.5) {
+    const wave = Math.sin(r * 1.4) * 0.5 + Math.cos(r * 3.7) * 0.5;
+    const v = Math.max(130, Math.min(248, Math.round(196 + wave * 44)));
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgb(${v},${v + 2},${v + 5})`;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  // Subtle radial sunburst sheen bands
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < 180; i++) {
+    ctx.rotate((Math.PI * 2) / 180);
+    ctx.fillStyle =
+      i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(60,68,82,0.08)';
+    ctx.fillRect(0, -1.5, size * 0.65, 3);
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 8;
   return tex;
 }
 
@@ -674,31 +720,56 @@ export function buildProceduralWatch(
   const caseDepth = isDress ? 0.36 : isDiver ? 0.52 : 0.48;
 
   const brushedTex = track(createBrushedSteelTexture());
+  const radialSteelTex = track(createRadialSteelTexture());
 
-  const makeSteel = (roughness = 0.14, color = '#e8ecf4', brushed = false) =>
+  const makeSteel = (
+    roughness = 0.1,
+    color = '#eef2f9',
+    finish: 'mirror' | 'brushed' | 'radial' = 'mirror',
+  ) =>
     track(
       new THREE.MeshPhysicalMaterial({
         color,
-        metalness: 0.98,
-        roughness: brushed ? 0.28 : roughness,
-        roughnessMap: brushed ? brushedTex : undefined,
-        bumpMap: brushed ? brushedTex : undefined,
-        bumpScale: brushed ? 0.012 : 0,
-        clearcoat: brushed ? 0.2 : 0.45,
-        clearcoatRoughness: 0.08,
-        envMapIntensity: 1.85,
+        metalness: 1.0,
+        roughness:
+          finish === 'mirror' ? roughness : finish === 'radial' ? 0.22 : 0.25,
+        map:
+          finish === 'brushed'
+            ? brushedTex
+            : finish === 'radial'
+              ? radialSteelTex
+              : undefined,
+        roughnessMap:
+          finish === 'brushed'
+            ? brushedTex
+            : finish === 'radial'
+              ? radialSteelTex
+              : undefined,
+        bumpMap:
+          finish === 'brushed'
+            ? brushedTex
+            : finish === 'radial'
+              ? radialSteelTex
+              : undefined,
+        bumpScale: finish === 'mirror' ? 0 : 0.022,
+        anisotropy: finish === 'mirror' ? 0.15 : 0.85,
+        anisotropyRotation: finish === 'brushed' ? Math.PI / 2 : 0,
+        clearcoat: finish === 'mirror' ? 0.65 : 0.3,
+        clearcoatRoughness: finish === 'mirror' ? 0.05 : 0.14,
+        envMapIntensity: finish === 'mirror' ? 2.15 : 1.9,
       }),
     );
 
-  const makeBrass = (roughness = 0.18) =>
+  const makeBrass = (roughness = 0.16) =>
     track(
       new THREE.MeshPhysicalMaterial({
-        color: '#d9b570',
-        metalness: 0.94,
+        color: '#dfbc74',
+        metalness: 0.96,
         roughness,
-        clearcoat: 0.28,
-        clearcoatRoughness: 0.1,
-        envMapIntensity: 1.8,
+        anisotropy: 0.5,
+        clearcoat: 0.35,
+        clearcoatRoughness: 0.08,
+        envMapIntensity: 2.0,
       }),
     );
 
@@ -752,13 +823,14 @@ export function buildProceduralWatch(
   );
 
   // =========================================================================
-  // LAYER 5: CASE & BRACELET (Lathed chamfered case + sculpted lugs + links)
+  // LAYER 5: CASE & BRACELET (Radial-brushed case + mirror chamfers + satin lugs)
   // =========================================================================
   const caseGroup = new THREE.Group();
-  const polishedSteel = makeSteel(isDress ? 0.08 : 0.12, '#eef1f7', false);
-  const brushedSteel = makeSteel(0.26, '#d0d6e0', true);
+  const polishedSteel = makeSteel(0.06, '#f4f7fc', 'mirror');
+  const radialSteel = makeSteel(0.2, '#dde2ec', 'radial');
+  const brushedSteel = makeSteel(0.24, '#d8dde8', 'brushed');
 
-  // Turned caseband profile via LatheGeometry (chamfered top/bottom edges)
+  // Turned caseband profile via LatheGeometry (brushed 904L body + mirror chamfer rings)
   const halfD = caseDepth / 2;
   const caseProfile: THREE.Vector2[] = [
     new THREE.Vector2(dialR - 0.03, -halfD),
@@ -772,7 +844,15 @@ export function buildProceduralWatch(
   ];
   const caseLatheGeo = track(new THREE.LatheGeometry(caseProfile, 72));
   caseLatheGeo.rotateX(Math.PI / 2);
-  caseGroup.add(new THREE.Mesh(caseLatheGeo, polishedSteel));
+  caseGroup.add(new THREE.Mesh(caseLatheGeo, isDress ? polishedSteel : radialSteel));
+
+  // Mirror-polished chamfer highlight rings around case top & bottom bevels
+  const chamferGeo = track(new THREE.TorusGeometry(caseR - 0.02, 0.018, 12, 72));
+  const topChamfer = new THREE.Mesh(chamferGeo, polishedSteel);
+  topChamfer.position.z = halfD - 0.035;
+  const botChamfer = new THREE.Mesh(chamferGeo, polishedSteel);
+  botChamfer.position.z = -halfD + 0.035;
+  caseGroup.add(topChamfer, botChamfer);
 
   // Inner angled rehaut (chapter ring) reflecting dial light
   const rehautGeo = track(
@@ -802,7 +882,7 @@ export function buildProceduralWatch(
     [lugX, -(caseR - 0.22), -0.02],
   ];
   for (const [lx, ly, lz] of lugPositions) {
-    const lug = new THREE.Mesh(lugGeo, polishedSteel);
+    const lug = new THREE.Mesh(lugGeo, isDress ? polishedSteel : brushedSteel);
     lug.position.set(lx, ly, lz);
     if (ly < 0) lug.rotation.z = Math.PI;
     lug.rotation.z += (lx > 0 ? -1 : 1) * (ly > 0 ? 1 : -1) * 0.12;
@@ -1210,10 +1290,14 @@ export function buildProceduralWatch(
   tagZone(dialGroup, 'dial');
 
   // =========================================================================
-  // LAYER 2: BEZEL & CROWN (Stepped / Coin-edge knurling + Pushers)
+  // LAYER 2: BEZEL & CROWN (Stepped / Coin-edge knurling + Mirror Rim + Pushers)
   // =========================================================================
   const bezelGroup = new THREE.Group();
-  const bezelMetal = makeSteel(isDress ? 0.08 : 0.16, '#e6eaf2');
+  const bezelMetal = makeSteel(
+    isDress ? 0.06 : 0.14,
+    '#eef2f9',
+    isDress ? 'mirror' : 'radial',
+  );
 
   // Stepped bevelled bezel profile via LatheGeometry
   const bezelH = isDress ? 0.12 : 0.17;

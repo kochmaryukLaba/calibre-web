@@ -62,7 +62,7 @@ export function Header() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur-xs">
+      <header className="sticky top-0 z-40 border-b border-white/[0.04] bg-bg/75 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-2 px-3 sm:px-8">
           {/* Left: Minimal brand mark */}
           <Link
