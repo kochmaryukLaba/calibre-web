@@ -1,3 +1,12 @@
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import { useData } from '../data/DataContext.tsx';
 import { formatCurrency, formatPercent } from '../domain/format.ts';
 import { Panel } from '../components/ui/Panel.tsx';
@@ -6,7 +15,9 @@ export function WorkshopOverviewPage() {
   const { kpi, loading, error } = useData();
 
   if (loading || !kpi) {
-    return <div className="py-12 text-sm text-muted">Computing workshop KPIs…</div>;
+    return (
+      <div className="py-12 text-sm text-muted">Computing workshop KPIs…</div>
+    );
   }
 
   if (error) {
@@ -26,12 +37,12 @@ export function WorkshopOverviewPage() {
     {
       label: 'Average Ticket',
       value: formatCurrency(kpi.averageTicket30d),
-      detail: 'Delivered orders (last 30d)',
+      detail: 'Delivered orders (30d)',
     },
     {
       label: 'Watchmaker Load (7d)',
       value: formatPercent(kpi.watchmakerLoad7dPct),
-      detail: `${kpi.bookedMinutes7d} / ${kpi.availableMinutes7d} min`,
+      detail: `${kpi.bookedMinutes7d.toLocaleString('en-US')} / ${kpi.availableMinutes7d.toLocaleString('en-US')} min`,
     },
     {
       label: 'Active Orders',
@@ -40,15 +51,21 @@ export function WorkshopOverviewPage() {
     },
   ];
 
+  const chartData = kpi.dailyRevenue30d.map((pt) => ({
+    ...pt,
+    shortDate: pt.date.slice(5), // MM-DD
+  }));
+
   return (
     <div className="space-y-6">
       <div>
-        <span className="font-mono text-xs uppercase tracking-wider text-brass">
-          Stage 4 Placeholder · Live KPI Engine
-        </span>
-        <h1 className="mt-1 font-display text-3xl font-semibold text-text">
+        <h1 className="font-display text-3xl font-semibold text-text">
           Workshop Overview
         </h1>
+        <p className="mt-1 text-xs text-muted">
+          Live studio telemetry computed in UTC from delivered and scheduled
+          bench work.
+        </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -67,12 +84,79 @@ export function WorkshopOverviewPage() {
         ))}
       </div>
 
-      <Panel className="p-6">
-        <p className="text-sm text-muted">
-          Daily 30-day revenue chart (Recharts) will be rendered here in Stage 4
-          from <code className="font-mono text-text">kpi.dailyRevenue30d</code>{' '}
-          ({kpi.dailyRevenue30d.length} UTC daily buckets ready).
-        </p>
+      <Panel className="p-5 space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-semibold text-text">
+              Daily Delivered Revenue (Last 30 Days · UTC)
+            </h2>
+            <p className="mt-0.5 text-xs text-muted">
+              Sum of delivered order totals grouped by UTC delivery date.
+            </p>
+          </div>
+          <span className="font-mono text-xs text-brass tabular-nums">
+            Total: {formatCurrency(kpi.revenue30d)}
+          </span>
+        </div>
+
+        <div className="h-72 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart
+              data={chartData}
+              margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+            >
+              <defs>
+                <linearGradient id="brassRevenueFill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#D4AF6A" stopOpacity={0.32} />
+                  <stop offset="95%" stopColor="#D4AF6A" stopOpacity={0.02} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid
+                stroke="#282C34"
+                strokeDasharray="3 3"
+                vertical={false}
+              />
+              <XAxis
+                dataKey="shortDate"
+                stroke="#8E95A0"
+                tick={{ fill: '#8E95A0', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                tickLine={false}
+                axisLine={{ stroke: '#282C34' }}
+                minTickGap={22}
+              />
+              <YAxis
+                stroke="#8E95A0"
+                tick={{ fill: '#8E95A0', fontSize: 11, fontFamily: 'JetBrains Mono' }}
+                tickLine={false}
+                axisLine={false}
+                tickFormatter={(v: number) => `$${v}`}
+                width={58}
+              />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: '#131519',
+                  borderColor: '#282C34',
+                  borderRadius: '8px',
+                  fontSize: '12px',
+                  fontFamily: 'JetBrains Mono, monospace',
+                }}
+                labelStyle={{ color: '#8E95A0' }}
+                formatter={(value) => [
+                  formatCurrency(Number(value ?? 0)),
+                  'Revenue',
+                ]}
+              />
+              <Area
+                type="monotone"
+                dataKey="revenue"
+                stroke="#D4AF6A"
+                strokeWidth={2}
+                fill="url(#brassRevenueFill)"
+                isAnimationActive={false}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
+        </div>
       </Panel>
     </div>
   );

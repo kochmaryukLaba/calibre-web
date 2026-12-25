@@ -6,7 +6,6 @@ import { calculatePackageQuote } from '../domain/price.ts';
 import { formatCurrency, formatDuration } from '../domain/format.ts';
 import type { WatchClassId } from '../domain/types.ts';
 import { HeroLoupe } from '../components/hero/HeroLoupe.tsx';
-import { Panel } from '../components/ui/Panel.tsx';
 import { Button } from '../components/ui/Button.tsx';
 
 const WORKFLOW_STEPS = [
@@ -28,22 +27,29 @@ const WORKFLOW_STEPS = [
   },
 ] as const;
 
+function SoftDivider() {
+  return (
+    <div
+      className="mx-auto h-px w-full max-w-[1320px] bg-gradient-to-r from-transparent via-white/[0.1] to-transparent"
+      aria-hidden="true"
+    />
+  );
+}
+
 export function HomePage() {
   const { catalog } = useData();
   const [pkgClass, setPkgClass] = useState<WatchClassId>('chronograph');
 
   return (
-    <div>
+    <div className="bg-bg">
       {/* 1. Full-Bleed Wow Hero — Loupe 2.5x + Live Timegrapher + Web Audio + Perform Overhaul */}
       <HeroLoupe />
 
-      {/* 2. Curated Service Packages */}
-      <section
-        aria-labelledby="packages-heading"
-        className="border-t border-line"
-      >
-        <div className="mx-auto max-w-[1320px] px-4 py-14 sm:px-8 sm:py-20">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      {/* 2. Curated Service Packages (open, borderless editorial layout with translucent surfaces) */}
+      <section aria-labelledby="packages-heading" className="relative">
+        <SoftDivider />
+        <div className="mx-auto max-w-[1320px] px-4 py-16 sm:px-8 sm:py-24">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <h2
                 id="packages-heading"
@@ -52,15 +58,15 @@ export function HomePage() {
                 Transparent pricing by calibre
               </h2>
               <p className="mt-2 max-w-xl text-sm text-muted sm:text-base">
-                Choose your watch class and a curated bench package. You can add
-                or remove individual assemblies in 3D during booking.
+                Choose your watch class and a curated bench package. Individual
+                assemblies can be tailored in 3D during booking.
               </p>
             </div>
 
             <div
               role="group"
               aria-label="Watch class for package pricing"
-              className="inline-flex self-start rounded-[6px] border border-line bg-surface p-0.5 sm:self-auto"
+              className="inline-flex self-start rounded-[8px] border border-white/[0.08] bg-white/[0.03] p-0.5 backdrop-blur-xs sm:self-auto"
             >
               {catalog.watchClasses.map((wc) => (
                 <button
@@ -68,7 +74,7 @@ export function HomePage() {
                   type="button"
                   aria-pressed={pkgClass === wc.id}
                   onClick={() => setPkgClass(wc.id)}
-                  className={`rounded-[4px] px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  className={`rounded-[6px] px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                     pkgClass === wc.id
                       ? 'bg-brass text-bg'
                       : 'text-muted hover:text-text'
@@ -80,13 +86,13 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="mt-8 grid gap-4 md:grid-cols-3">
+          <div className="mt-10 grid gap-6 md:grid-cols-3">
             {catalog.packages.map((pkg) => {
               const quote = calculatePackageQuote(catalog, pkg.id, pkgClass);
               return (
-                <Panel
+                <div
                   key={pkg.id}
-                  className="flex flex-col justify-between p-6 transition-colors hover:border-brass/50"
+                  className="group relative flex flex-col justify-between rounded-[12px] border border-white/[0.06] bg-gradient-to-b from-white/[0.035] to-white/[0.01] p-6 transition-all duration-300 hover:border-brass/35 hover:from-brass/[0.05]"
                 >
                   <div>
                     <h3 className="font-display text-2xl font-semibold text-text">
@@ -95,16 +101,17 @@ export function HomePage() {
                     <p className="mt-2 text-xs leading-relaxed text-muted">
                       {pkg.tagline}
                     </p>
-                    <ul className="mt-5 space-y-2 border-t border-line pt-4 text-xs text-muted">
+
+                    <ul className="mt-6 space-y-2.5 pt-4 text-xs text-muted border-t border-white/[0.06]">
                       {quote.items.map((item) => (
                         <li
                           key={`${item.serviceId}-${item.zoneId ?? 'watch'}`}
                           className="flex items-center justify-between gap-2"
                         >
-                          <span className="truncate text-text/90">
+                          <span className="truncate text-text/85">
                             {item.serviceName}
                           </span>
-                          <span className="font-mono text-[11px] tabular-nums shrink-0">
+                          <span className="font-mono text-[11px] tabular-nums shrink-0 text-muted">
                             {formatCurrency(item.price)}
                           </span>
                         </li>
@@ -112,7 +119,7 @@ export function HomePage() {
                     </ul>
                   </div>
 
-                  <div className="mt-6 flex items-end justify-between border-t border-line pt-4">
+                  <div className="mt-7 flex items-end justify-between border-t border-white/[0.06] pt-4">
                     <div className="font-mono tabular-nums">
                       <div className="text-2xl font-medium text-brass">
                         {formatCurrency(quote.total)}
@@ -132,19 +139,17 @@ export function HomePage() {
                       </Button>
                     </Link>
                   </div>
-                </Panel>
+                </div>
               );
             })}
           </div>
         </div>
       </section>
 
-      {/* 3. Studio Workflow (4-step editorial list) */}
-      <section
-        aria-labelledby="workflow-heading"
-        className="border-t border-line"
-      >
-        <div className="mx-auto grid max-w-[1320px] gap-8 px-4 py-14 sm:px-8 sm:py-20 lg:grid-cols-[5fr_7fr] lg:gap-16">
+      {/* 3. Studio Workflow (open typographic list without heavy boxes) */}
+      <section aria-labelledby="workflow-heading">
+        <SoftDivider />
+        <div className="mx-auto grid max-w-[1320px] gap-10 px-4 py-16 sm:px-8 sm:py-24 lg:grid-cols-[5fr_7fr] lg:gap-16">
           <div>
             <h2
               id="workflow-heading"
@@ -158,15 +163,15 @@ export function HomePage() {
             </p>
           </div>
 
-          <ol className="divide-y divide-line border-y border-line">
+          <ol className="divide-y divide-white/[0.06]">
             {WORKFLOW_STEPS.map((step, index) => (
               <li
                 key={step.title}
-                className="grid grid-cols-[2.25rem_1fr] gap-x-4 py-5 sm:grid-cols-[3.5rem_13rem_1fr] sm:gap-x-6"
+                className="grid grid-cols-[2.25rem_1fr] gap-x-4 py-6 first:pt-0 last:pb-0 sm:grid-cols-[3.5rem_13rem_1fr] sm:gap-x-6"
               >
                 <span
                   aria-hidden="true"
-                  className="font-display text-xl text-brass"
+                  className="font-display text-xl text-brass/90"
                 >
                   0{index + 1}
                 </span>
@@ -182,12 +187,17 @@ export function HomePage() {
         </div>
       </section>
 
-      {/* 4. Direct Final CTA */}
+      {/* 4. Soft Ambient Final CTA */}
       <section
         aria-labelledby="cta-heading"
-        className="border-t border-line bg-surface"
+        className="relative overflow-hidden"
+        style={{
+          background:
+            'radial-gradient(60% 100% at 80% 50%, rgba(212, 175, 106, 0.07) 0%, rgba(11, 12, 14, 0) 75%)',
+        }}
       >
-        <div className="mx-auto flex max-w-[1320px] flex-col gap-6 px-4 py-14 sm:px-8 sm:py-16 lg:flex-row lg:items-end lg:justify-between">
+        <SoftDivider />
+        <div className="mx-auto flex max-w-[1320px] flex-col gap-6 px-4 py-16 sm:px-8 sm:py-20 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h2
               id="cta-heading"

@@ -365,19 +365,16 @@ export function BookPage() {
       <div className="grid gap-6 lg:grid-cols-[1fr_340px] lg:items-start">
         <div className="min-w-0 space-y-6">
           {/* =============================================================== */}
-          {/* STEP 1: WATCH CLASS, 3D EXPLODED VIEW & SERVICES                */}
+          {/* STEP 1: WATCH CLASS, 3D EXPLODED VIEW & STREAMLINED SERVICES    */}
           {/* =============================================================== */}
           {step === 1 && (
             <>
-              {/* Watch class selector */}
-              <div className="space-y-2.5">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted">
-                  1. Select Watch Class
-                </div>
+              {/* Compact top bar: Watch class pills + quick package presets */}
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div
                   role="radiogroup"
                   aria-label="Watch class"
-                  className="grid gap-2.5 sm:grid-cols-3"
+                  className="inline-flex rounded-[8px] border border-white/[0.08] bg-surface p-0.5 self-start"
                 >
                   {catalog.watchClasses.map((wc) => {
                     const active = watchClass === wc.id;
@@ -388,86 +385,27 @@ export function BookPage() {
                         role="radio"
                         aria-checked={active}
                         onClick={() => handleClassChange(wc.id)}
-                        className={`rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer ${
+                        className={`rounded-[6px] px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                           active
-                            ? 'border-brass bg-brass-soft'
-                            : 'border-line bg-surface hover:border-brass/50'
+                            ? 'bg-brass text-bg'
+                            : 'text-muted hover:text-text'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-sm font-semibold text-text">
-                            {wc.name}
-                          </span>
-                          <span className="font-mono text-[11px] text-brass tabular-nums">
-                            {wc.caseMm}mm
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs text-muted">{wc.subtitle}</p>
+                        {wc.name}
                       </button>
                     );
                   })}
                 </div>
-              </div>
 
-              {/* 3D Watch + Accessible Assembly List */}
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                  <span className="text-xs font-medium uppercase tracking-wider text-muted">
-                    2. Inspect &amp; Select Assemblies
-                  </span>
-                  <span className="font-mono text-[11px] text-muted">
-                    Click 3D layers or use list below
-                  </span>
-                </div>
-
-                <WatchViewer3D
-                  watchClass={watchClass}
-                  selectedZones={selectedZones}
-                  focusedZone={focusedZone}
-                  exploded={exploded}
-                  onToggleExploded={() => setExploded((v) => !v)}
-                  onToggleZone={handleToggleZoneFromModel}
-                />
-
-                {/* Keyboard-accessible assembly quick-strip */}
                 <div
                   role="group"
-                  aria-label="Watch assemblies"
-                  className="grid grid-cols-2 gap-2 sm:grid-cols-5"
+                  aria-label="Quick packages"
+                  className="flex flex-wrap items-center gap-1.5"
                 >
-                  {catalog.zones.map((zone) => {
-                    const active = selectedZones.includes(zone.id);
-                    return (
-                      <button
-                        key={zone.id}
-                        type="button"
-                        aria-pressed={active}
-                        onClick={() => handleToggleZoneFromModel(zone.id)}
-                        className={`rounded-[6px] border px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
-                          active
-                            ? 'border-brass bg-brass-soft text-text'
-                            : 'border-line bg-surface text-muted hover:border-brass/50 hover:text-text'
-                        }`}
-                      >
-                        <div className="font-mono text-[10px] text-brass">
-                          0{zone.layerOrder}
-                        </div>
-                        <div className="mt-0.5 font-medium truncate">
-                          {zone.name}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Curated Packages */}
-              <div className="space-y-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted">
-                  <Sparkles className="h-3.5 w-3.5 text-brass" aria-hidden="true" />
-                  Quick Packages
-                </div>
-                <div className="grid gap-2.5 sm:grid-cols-3">
+                  <Sparkles
+                    className="h-3.5 w-3.5 text-brass mr-0.5"
+                    aria-hidden="true"
+                  />
                   {catalog.packages.map((pkg) => {
                     const pkgQuote = calculatePackageQuote(
                       catalog,
@@ -481,48 +419,44 @@ export function BookPage() {
                         type="button"
                         aria-pressed={isActive}
                         onClick={() => applyPackage(pkg.id)}
-                        className={`flex flex-col justify-between rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-xs transition-colors cursor-pointer ${
                           isActive
-                            ? 'border-brass bg-brass-soft'
-                            : 'border-line bg-surface hover:border-brass/50'
+                            ? 'border-brass bg-brass-soft text-text'
+                            : 'border-white/[0.08] bg-surface/60 text-muted hover:border-brass/40 hover:text-text'
                         }`}
                       >
-                        <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-semibold text-text">
-                              {pkg.name}
-                            </span>
-                            {isActive && (
-                              <Check
-                                className="h-4 w-4 text-brass shrink-0"
-                                aria-hidden="true"
-                              />
-                            )}
-                          </div>
-                          <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                            {pkg.tagline}
-                          </p>
-                        </div>
-                        <div className="mt-3 flex items-baseline justify-between border-t border-line/70 pt-2.5 font-mono text-xs tabular-nums">
-                          <span className="text-brass font-medium">
-                            {formatCurrency(pkgQuote.total)}
-                          </span>
-                          <span className="text-muted">
-                            {formatDuration(pkgQuote.totalMinutes)}
-                          </span>
-                        </div>
+                        <span>{pkg.name}</span>
+                        <span className="font-mono text-[11px] text-brass tabular-nums">
+                          {formatCurrency(pkgQuote.total)}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
               </div>
 
-              {/* Zone-Specific Services */}
-              <div className="space-y-2.5">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted">
-                  3. Assembly Services
+              {/* Hero 3D Watch Viewer */}
+              <WatchViewer3D
+                watchClass={watchClass}
+                selectedZones={selectedZones}
+                focusedZone={focusedZone}
+                exploded={exploded}
+                onToggleExploded={() => setExploded((v) => !v)}
+                onToggleZone={handleToggleZoneFromModel}
+              />
+
+              {/* Single clean unified service list (replaces 4 stacked card grids) */}
+              <div className="rounded-[10px] border border-white/[0.07] bg-surface/60 overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
+                  <span className="text-xs font-medium uppercase tracking-wider text-muted">
+                    Bench Operations (Synced with 3D Layers)
+                  </span>
+                  <span className="font-mono text-[11px] text-muted">
+                    Click any row or 3D assembly
+                  </span>
                 </div>
-                <div className="grid gap-2.5 sm:grid-cols-2">
+
+                <div className="divide-y divide-white/[0.06]">
                   {zoneServices.map((svc) => {
                     const zoneId = svc.zones[0];
                     const zone = catalog.zones.find((z) => z.id === zoneId);
@@ -541,21 +475,13 @@ export function BookPage() {
                         role="checkbox"
                         aria-checked={checked}
                         onClick={() => toggleService(svc.id, zoneId)}
-                        className={`flex flex-col justify-between rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer ${
+                        className={`flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors cursor-pointer ${
                           checked
-                            ? 'border-brass bg-brass-soft'
-                            : 'border-line bg-surface hover:border-brass/50'
+                            ? 'bg-brass-soft/70'
+                            : 'hover:bg-white/[0.025]'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="font-mono text-[10px] uppercase tracking-wider text-brass">
-                              {zone?.name}
-                            </div>
-                            <div className="mt-0.5 text-sm font-medium text-text">
-                              {svc.name}
-                            </div>
-                          </div>
+                        <div className="flex items-start gap-3 min-w-0">
                           <span
                             className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
                               checked
@@ -566,33 +492,41 @@ export function BookPage() {
                           >
                             {checked && <Check className="h-3 w-3" />}
                           </span>
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span className="text-sm font-medium text-text">
+                                {svc.name}
+                              </span>
+                              <span className="font-mono text-[10px] uppercase tracking-wider text-brass/90">
+                                0{zone?.layerOrder} · {zone?.name}
+                              </span>
+                            </div>
+                            <p className="mt-0.5 text-xs text-muted truncate sm:whitespace-normal">
+                              {svc.shortDescription}
+                            </p>
+                          </div>
                         </div>
 
-                        <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                          {svc.shortDescription}
-                        </p>
-
-                        <div className="mt-3 flex items-center justify-between font-mono text-xs tabular-nums">
-                          <span className="text-text font-medium">
+                        <div className="text-right font-mono text-xs tabular-nums shrink-0">
+                          <div className="font-medium text-text">
                             {formatCurrency(priced.price)}
-                          </span>
-                          <span className="text-muted">
+                          </div>
+                          <div className="text-[11px] text-muted">
                             {formatDuration(priced.minutes)}
-                          </span>
+                          </div>
                         </div>
                       </button>
                     );
                   })}
-                </div>
-              </div>
 
-              {/* Whole-Watch Services */}
-              <div className="space-y-2.5">
-                <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted">
-                  <Package className="h-3.5 w-3.5 text-brass" aria-hidden="true" />
-                  Whole-Watch Services
-                </div>
-                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <div className="flex items-center gap-1.5 bg-bg/40 px-4 py-2 text-[11px] font-medium uppercase tracking-wider text-muted">
+                    <Package
+                      className="h-3.5 w-3.5 text-brass"
+                      aria-hidden="true"
+                    />
+                    Whole-Watch Care
+                  </div>
+
                   {watchServices.map((svc) => {
                     const priced = calculateLineItem(catalog, watchClass, {
                       serviceId: svc.id,
@@ -609,16 +543,13 @@ export function BookPage() {
                         role="checkbox"
                         aria-checked={checked}
                         onClick={() => toggleService(svc.id, null)}
-                        className={`flex flex-col justify-between rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer ${
+                        className={`flex w-full items-center justify-between gap-4 px-4 py-3 text-left transition-colors cursor-pointer ${
                           checked
-                            ? 'border-brass bg-brass-soft'
-                            : 'border-line bg-surface hover:border-brass/50'
+                            ? 'bg-brass-soft/70'
+                            : 'hover:bg-white/[0.025]'
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="text-sm font-medium text-text">
-                            {svc.name}
-                          </div>
+                        <div className="flex items-start gap-3 min-w-0">
                           <span
                             className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
                               checked
@@ -629,17 +560,23 @@ export function BookPage() {
                           >
                             {checked && <Check className="h-3 w-3" />}
                           </span>
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-text">
+                              {svc.name}
+                            </div>
+                            <p className="mt-0.5 text-xs text-muted truncate sm:whitespace-normal">
+                              {svc.shortDescription}
+                            </p>
+                          </div>
                         </div>
-                        <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                          {svc.shortDescription}
-                        </p>
-                        <div className="mt-3 flex items-center justify-between font-mono text-xs tabular-nums">
-                          <span className="text-text font-medium">
+
+                        <div className="text-right font-mono text-xs tabular-nums shrink-0">
+                          <div className="font-medium text-text">
                             {formatCurrency(priced.price)}
-                          </span>
-                          <span className="text-muted">
+                          </div>
+                          <div className="text-[11px] text-muted">
                             {formatDuration(priced.minutes)}
-                          </span>
+                          </div>
                         </div>
                       </button>
                     );

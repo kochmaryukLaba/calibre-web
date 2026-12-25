@@ -50,17 +50,19 @@ export function createStudioEnvironment(
   };
 
   // Overhead sharp specular strip (classic watch photography reflection)
-  addSoftbox(18, 2.4, [0, 7.5, 4.5], [4.2, 3.9, 3.4]);
+  addSoftbox(20, 2.2, [0, 7.2, 4.8], [5.4, 5.1, 4.6]);
+  // Secondary razor highlight overhead-left for crisp bevel glints
+  addSoftbox(14, 1.4, [-4.5, 6.2, 5.5], [4.0, 4.3, 5.0]);
   // Diagonal warm brass bounce strip on right
-  addSoftbox(3.2, 14, [8.5, 1.5, 3.5], [2.9, 2.25, 1.35]);
+  addSoftbox(3.4, 15, [8.2, 1.4, 3.8], [3.6, 2.85, 1.75]);
   // Cool silver rim strip on left
-  addSoftbox(2.8, 14, [-8.5, 2.0, 3.0], [2.1, 2.4, 3.1]);
+  addSoftbox(3.0, 15, [-8.2, 2.0, 3.4], [2.8, 3.1, 3.9]);
   // Subtle lower fill to catch chamfered lug undersides
-  addSoftbox(12, 2.0, [0, -7.0, 4.0], [1.2, 1.1, 0.95]);
+  addSoftbox(14, 2.2, [0, -6.8, 4.2], [1.6, 1.45, 1.25]);
   // Top-back hairlight
-  addSoftbox(14, 1.8, [0, 5.5, -7.5], [2.5, 2.5, 2.7]);
+  addSoftbox(16, 2.0, [0, 5.5, -7.2], [3.2, 3.2, 3.5]);
 
-  const rt = pmrem.fromScene(envScene, 0.025);
+  const rt = pmrem.fromScene(envScene, 0.018);
   pmrem.dispose();
   envScene.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
@@ -155,6 +157,42 @@ function createPerlageTexture(): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Procedural 904L satin-brushed steel grain texture (linear hairline striations for roughness + bump).
+ */
+function createBrushedSteelTexture(): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#888888';
+  ctx.fillRect(0, 0, size, size);
+
+  // Fine directional brushed steel micro-grooves
+  for (let y = 0; y < size; y++) {
+    const v = 108 + Math.floor((Math.sin(y * 1.7) * 0.5 + Math.cos(y * 5.3) * 0.5) * 44);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(0, y, size, 1);
+  }
+  // Subtle micro-scratches across brush grain for metallic realism
+  for (let i = 0; i < 420; i++) {
+    const y = (i * 19.3) % size;
+    const x = (i * 73.1) % size;
+    const len = 60 + ((i * 31) % 180);
+    const bright = i % 2 === 0 ? 185 : 75;
+    ctx.fillStyle = `rgba(${bright},${bright},${bright},0.35)`;
+    ctx.fillRect(x, y, len, 1);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
   return tex;
 }
 
@@ -635,26 +673,32 @@ export function buildProceduralWatch(
   const dialR = isDress ? 1.22 : isDiver ? 1.15 : 1.24;
   const caseDepth = isDress ? 0.36 : isDiver ? 0.52 : 0.48;
 
-  const makeSteel = (roughness = 0.16, color = '#e2e6ee') =>
+  const brushedTex = track(createBrushedSteelTexture());
+
+  const makeSteel = (roughness = 0.14, color = '#e8ecf4', brushed = false) =>
     track(
       new THREE.MeshPhysicalMaterial({
         color,
-        metalness: 0.96,
-        roughness,
-        clearcoat: 0.25,
-        clearcoatRoughness: 0.12,
-        envMapIntensity: 1.55,
+        metalness: 0.98,
+        roughness: brushed ? 0.28 : roughness,
+        roughnessMap: brushed ? brushedTex : undefined,
+        bumpMap: brushed ? brushedTex : undefined,
+        bumpScale: brushed ? 0.012 : 0,
+        clearcoat: brushed ? 0.2 : 0.45,
+        clearcoatRoughness: 0.08,
+        envMapIntensity: 1.85,
       }),
     );
 
-  const makeBrass = (roughness = 0.2) =>
+  const makeBrass = (roughness = 0.18) =>
     track(
       new THREE.MeshPhysicalMaterial({
-        color: '#d4af6a',
-        metalness: 0.92,
+        color: '#d9b570',
+        metalness: 0.94,
         roughness,
-        clearcoat: 0.2,
-        envMapIntensity: 1.6,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.1,
+        envMapIntensity: 1.8,
       }),
     );
 
@@ -711,8 +755,8 @@ export function buildProceduralWatch(
   // LAYER 5: CASE & BRACELET (Lathed chamfered case + sculpted lugs + links)
   // =========================================================================
   const caseGroup = new THREE.Group();
-  const polishedSteel = makeSteel(isDress ? 0.1 : 0.16);
-  const brushedSteel = makeSteel(0.32, '#c5cbd6');
+  const polishedSteel = makeSteel(isDress ? 0.08 : 0.12, '#eef1f7', false);
+  const brushedSteel = makeSteel(0.26, '#d0d6e0', true);
 
   // Turned caseband profile via LatheGeometry (chamfered top/bottom edges)
   const halfD = caseDepth / 2;
@@ -1061,9 +1105,28 @@ export function buildProceduralWatch(
     }
   }
 
-  // Faceted Dauphine / Sword hands
-  const handMat = isDress ? makeBrass(0.12) : polishedSteel;
-  const secondsMat = isChrono ? makeBrass(0.16) : handMat;
+  // 3D metallic subdial rings & mini hands for Chronograph
+  if (isChrono) {
+    const subRingGeo = track(new THREE.TorusGeometry(dialR * 0.185, 0.014, 10, 40));
+    const subHandGeo = track(createFacetedHandGeometry(dialR * 0.15, 0.03, 0.022, 0.01));
+    const subCoords: Array<[number, number, number]> = [
+      [-dialR * 0.355, -0.01, -0.4],
+      [dialR * 0.355, -0.01, 0.9],
+      ...(openHeart ? [] : [[0, -dialR * 0.36, 0.2] as [number, number, number]]),
+    ];
+    for (const [sx, sy, rot] of subCoords) {
+      const sRing = new THREE.Mesh(subRingGeo, makeBrass(0.16));
+      sRing.position.set(sx, sy, 0.026);
+      const sHand = new THREE.Mesh(subHandGeo, polishedSteel);
+      sHand.position.set(sx, sy, 0.038);
+      sHand.rotation.z = rot;
+      dialGroup.add(sRing, sHand);
+    }
+  }
+
+  // Faceted Dauphine / Sword hands with luminous inlays
+  const handMat = isDress ? makeBrass(0.1) : polishedSteel;
+  const secondsMat = isChrono ? makeBrass(0.14) : handMat;
 
   const hourHand = new THREE.Group();
   hourHand.add(
@@ -1079,6 +1142,14 @@ export function buildProceduralWatch(
       handMat,
     ),
   );
+  if (!isDress) {
+    const hourLume = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.032, dialR * 0.34, 0.012)),
+      lumeMat,
+    );
+    hourLume.position.set(0, dialR * 0.28, 0.018);
+    hourHand.add(hourLume);
+  }
   hourHand.position.z = 0.056;
   hourHand.rotation.z = 0.92;
   dialGroup.add(hourHand);
@@ -1097,6 +1168,14 @@ export function buildProceduralWatch(
       handMat,
     ),
   );
+  if (!isDress) {
+    const minLume = new THREE.Mesh(
+      track(new THREE.BoxGeometry(0.026, dialR * 0.5, 0.012)),
+      lumeMat,
+    );
+    minLume.position.set(0, dialR * 0.42, 0.017);
+    minuteHand.add(minLume);
+  }
   minuteHand.position.z = 0.088;
   minuteHand.rotation.z = -0.98;
   dialGroup.add(minuteHand);

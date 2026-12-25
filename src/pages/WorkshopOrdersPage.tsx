@@ -1,30 +1,324 @@
-import { useState } from 'react';
-import { ArrowRight } from 'lucide-react';
-import { useData } from '../data/DataContext.tsx';
-import { BOARD_STATUSES, type OrderStatus } from '../domain/types.ts';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core';
+import { CSS } from '@dnd-kit/utilities';
+import { GripVertical, Search } from 'lucide-react';
+import { useData } from '../data/DataContext.tsx';
+import { canTransitionStatus } from '../domain/kpi.ts';
+import {
+  BOARD_STATUSES,
+  type OrderStatus,
+  type OrderView,
+} from '../domain/types.ts';
+import {
+  ORDER_STATUS_LABELS,
   formatCurrency,
-  formatDuration,
   formatRateSpd,
   formatUtcDateTime,
 } from '../domain/format.ts';
 import { Panel } from '../components/ui/Panel.tsx';
 import { StatusBadge } from '../components/ui/StatusBadge.tsx';
-import { Button } from '../components/ui/Button.tsx';
+import { OrderDrawer } from '../components/workshop/OrderDrawer.tsx';
 
-function getNextBoardStatus(current: OrderStatus): OrderStatus | null {
-  const idx = BOARD_STATUSES.indexOf(current);
-  if (idx === -1 || idx >= BOARD_STATUSES.length - 1) return null;
-  return BOARD_STATUSES[idx + 1];
+const COLUMN_ACCENT: Record<OrderStatus, string> = {
+  received: 'bg-status-received',
+  diagnostics: 'bg-status-diagnostics',
+  in_service: 'bg-status-in-service',
+  timing_test: 'bg-status-timing-test',
+  ready: 'bg-status-ready',
+  delivered: 'bg-status-delivered',
+  cancelled: 'bg-status-cancelled',
+};
+
+function OrderCardContent({
+  order,
+  onOpen,
+  onStatusChange,
+  dragHandleProps,
+  isOverlay = false,
+}: {
+  order: OrderView;
+  onOpen: () => void;
+  onStatusChange?: (status: OrderStatus) => void;
+  dragHandleProps?: Record<string, unknown>;
+  isOverlay?: boolean;
+}) {
+  const latestTiming =
+    order.timingReadings.find((r) => r.stage === 'after') ??
+    order.timingReadings.find((r) => r.stage === 'before');
+
+  return (
+    <div
+      className={`rounded-[8px] border bg-raised p-3 transition-colors ${
+        isOverlay
+          ? 'border-brass shadow-2xl'
+          : 'border-line hover:border-brass/50'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="min-w-0 flex-1 text-left cursor-pointer"
+        >
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-xs font-semibold text-brass tabular-nums">
+              {order.number}
+            </span>
+            {order.intakeMarks.length > 0 && (
+              <span className="rounded bg-status-cancelled/15 px-1.5 py-0.5 font-mono text-[10px] text-status-cancelled">
+                {order.intakeMarks.length} mark
+              </span>
+            )}
+          </div>
+          <div className="mt-1 text-sm font-medium text-text leading-snug">
+            {order.watch.brand} {order.watch.model}
+          </div>
+          <div className="mt-0.5 text-xs text-muted truncate">
+            {order.client.name} · {order.watchmaker.name.split(' ')[0]}
+          </div>
+        </button>
+
+        {dragHandleProps && (
+          <button
+            type="button"
+            aria-label={`Drag order ${order.number}`}
+            className="hidden lg:inline-flex rounded p-1 text-muted/70 hover:bg-surface hover:text-text cursor-grab active:cursor-grabbing"
+            {...dragHandleProps}
+          >
+            <GripVertical className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line/70 pt-2 font-mono text-[11px] tabular-nums">
+        <span className="font-medium text-text">
+          {formatCurrency(order.total)}
+        </span>
+        {latestTiming ? (
+          <span
+            className={
+              latestTiming.stage === 'after'
+                ? 'text-status-ready'
+                : 'text-status-timing-test'
+            }
+          >
+            {formatRateSpd(latestTiming.rateSpd)}
+          </span>
+        ) : (
+          <span className="text-muted">
+            {formatUtcDateTime(order.startsAt).replace(' UTC', '')}
+          </span>
+        )}
+      </div>
+
+      {/* Accessible status switcher for keyboard & mobile */}
+      {onStatusChange && order.status !== 'cancelled' && (
+        <div className="mt-2 pt-1.5 border-t border-line/50">
+          <select
+            aria-label={`Change status for ${order.number}`}
+            value={order.status}
+            onChange={(e) => onStatusChange(e.target.value as OrderStatus)}
+            className="w-full rounded-[5px] border border-line bg-bg px-2 py-1 text-[11px] text-muted hover:border-brass/50 hover:text-text cursor-pointer"
+          >
+            {[...BOARD_STATUSES, 'cancelled' as const].map((st) => (
+              <option
+                key={st}
+                value={st}
+                disabled={!canTransitionStatus(order.status, st)}
+              >
+                Move to: {ORDER_STATUS_LABELS[st]}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DraggableOrderCard({
+  order,
+  onOpen,
+  onStatusChange,
+}: {
+  order: OrderView;
+  onOpen: () => void;
+  onStatusChange: (status: OrderStatus) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, isDragging } =
+    useDraggable({
+      id: order.id,
+      disabled: order.status === 'cancelled',
+    });
+
+  const style = transform
+    ? { transform: CSS.Translate.toString(transform) }
+    : undefined;
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={isDragging ? 'opacity-35' : undefined}
+    >
+      <OrderCardContent
+        order={order}
+        onOpen={onOpen}
+        onStatusChange={onStatusChange}
+        dragHandleProps={{ ...listeners, ...attributes }}
+      />
+    </div>
+  );
+}
+
+function KanbanColumn({
+  status,
+  orders,
+  onOpenOrder,
+  onStatusChange,
+}: {
+  status: OrderStatus;
+  orders: OrderView[];
+  onOpenOrder: (id: string) => void;
+  onStatusChange: (orderId: string, status: OrderStatus) => void;
+}) {
+  const { isOver, setNodeRef } = useDroppable({ id: status });
+
+  return (
+    <div
+      ref={setNodeRef}
+      className={`flex min-h-[420px] flex-col rounded-[10px] border p-2.5 transition-colors ${
+        isOver
+          ? 'border-brass bg-brass-soft/50'
+          : 'border-line bg-surface/80'
+      }`}
+    >
+      <div className="mb-2.5 flex items-center justify-between px-1">
+        <div className="flex items-center gap-2">
+          <span
+            className={`h-2 w-2 rounded-full ${COLUMN_ACCENT[status]}`}
+            aria-hidden="true"
+          />
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-text">
+            {ORDER_STATUS_LABELS[status]}
+          </h2>
+        </div>
+        <span className="font-mono text-xs text-muted tabular-nums">
+          {orders.length}
+        </span>
+      </div>
+
+      <div className="flex flex-1 flex-col gap-2">
+        {orders.length === 0 ? (
+          <div className="flex flex-1 items-center justify-center rounded-[6px] border border-dashed border-line/70 p-4 text-center text-[11px] text-muted">
+            No orders
+          </div>
+        ) : (
+          orders.map((order) => (
+            <DraggableOrderCard
+              key={order.id}
+              order={order}
+              onOpen={() => onOpenOrder(order.id)}
+              onStatusChange={(next) => onStatusChange(order.id, next)}
+            />
+          ))
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function WorkshopOrdersPage() {
   const { source, orders, loading, error } = useData();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [showCancelled, setShowCancelled] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [mobileStatus, setMobileStatus] = useState<OrderStatus>('received');
+  const [activeDragId, setActiveDragId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+  );
+
+  const selectedOrderId = searchParams.get('order');
+  const selectedOrder = useMemo(
+    () => orders.find((o) => o.id === selectedOrderId) ?? null,
+    [orders, selectedOrderId],
+  );
+
+  const openOrder = (id: string) => {
+    setSearchParams({ order: id });
+  };
+
+  const closeOrder = () => {
+    setSearchParams({});
+  };
+
+  const filteredOrders = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return orders.filter((o) => {
+      if (!showCancelled && o.status === 'cancelled') return false;
+      if (!q) return true;
+      return (
+        o.number.toLowerCase().includes(q) ||
+        o.client.name.toLowerCase().includes(q) ||
+        o.watch.brand.toLowerCase().includes(q) ||
+        o.watch.model.toLowerCase().includes(q) ||
+        o.watch.reference.toLowerCase().includes(q)
+      );
+    });
+  }, [orders, showCancelled, query]);
+
+  const columnsToShow: readonly OrderStatus[] = showCancelled
+    ? [...BOARD_STATUSES, 'cancelled']
+    : BOARD_STATUSES;
+
+  const handleStatusChange = async (
+    orderId: string,
+    nextStatus: OrderStatus,
+  ) => {
+    setActionError(null);
+    try {
+      await source.setStatus(orderId, nextStatus);
+    } catch (err) {
+      setActionError(
+        err instanceof Error ? err.message : 'Unable to update order status.',
+      );
+    }
+  };
+
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveDragId(String(event.active.id));
+  };
+
+  const handleDragEnd = (event: DragEndEvent) => {
+    setActiveDragId(null);
+    const { active, over } = event;
+    if (!over) return;
+    const orderId = String(active.id);
+    const targetStatus = String(over.id) as OrderStatus;
+    const existing = orders.find((o) => o.id === orderId);
+    if (!existing || existing.status === targetStatus) return;
+    if (!canTransitionStatus(existing.status, targetStatus)) return;
+    void handleStatusChange(orderId, targetStatus);
+  };
 
   if (loading) {
-    return <div className="py-12 text-sm text-muted">Loading workshop orders…</div>;
+    return (
+      <div className="py-12 text-sm text-muted">Loading workshop board…</div>
+    );
   }
 
   if (error) {
@@ -35,125 +329,166 @@ export function WorkshopOrdersPage() {
     );
   }
 
-  const visibleOrders = showCancelled
-    ? orders
-    : orders.filter((o) => o.status !== 'cancelled');
+  const draggedOrder = activeDragId
+    ? orders.find((o) => o.id === activeDragId) ?? null
+    : null;
 
-  const handleAdvance = async (bookingId: string, nextStatus: OrderStatus) => {
-    setBusyId(bookingId);
-    try {
-      await source.setStatus(bookingId, nextStatus);
-    } finally {
-      setBusyId(null);
-    }
-  };
+  const mobileOrders = filteredOrders.filter((o) => o.status === mobileStatus);
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      {/* Toolbar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <span className="font-mono text-xs uppercase tracking-wider text-brass">
-            Stage 4 Placeholder · Live LocalSource Feed
-          </span>
-          <h1 className="mt-1 font-display text-3xl font-semibold text-text">
-            Workshop Orders ({visibleOrders.length})
+          <h1 className="font-display text-3xl font-semibold text-text">
+            Workshop Board
           </h1>
-          <p className="mt-1 text-xs text-muted">
-            Full Kanban board &amp; order drawer arrive in Stage 4. Advancing any
-            order here syncs immediately to other open tabs via BroadcastChannel.
+          <p className="mt-0.5 text-xs text-muted">
+            Drag cards between columns or use the status menu. Click any order
+            for intake marks &amp; timegrapher telemetry.
           </p>
         </div>
 
-        <label className="inline-flex items-center gap-2 text-xs text-muted cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={showCancelled}
-            onChange={(e) => setShowCancelled(e.target.checked)}
-            className="h-3.5 w-3.5 accent-brass rounded"
-          />
-          Show cancelled orders
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative flex-1 sm:flex-initial">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filter order, client, watch…"
+              aria-label="Filter workshop orders"
+              className="w-full sm:w-56 rounded-[6px] border border-line bg-raised pl-8 pr-3 py-1.5 text-xs text-text placeholder:text-muted"
+            />
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-xs text-muted cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={showCancelled}
+              onChange={(e) => {
+                setShowCancelled(e.target.checked);
+                if (!e.target.checked && mobileStatus === 'cancelled') {
+                  setMobileStatus('received');
+                }
+              }}
+              className="h-3.5 w-3.5 accent-brass rounded"
+            />
+            Show cancelled
+          </label>
+        </div>
       </div>
 
-      {visibleOrders.length === 0 ? (
-        <Panel className="p-8 text-center text-sm text-muted">
-          No orders match the current filter.
-        </Panel>
-      ) : (
-        <div className="grid gap-3">
-          {visibleOrders.map((order) => {
-            const nextStatus = getNextBoardStatus(order.status);
-            const afterReading = order.timingReadings.find(
-              (r) => r.stage === 'after',
-            );
-            const beforeReading = order.timingReadings.find(
-              (r) => r.stage === 'before',
-            );
-            const latestReading = afterReading ?? beforeReading;
+      {actionError && (
+        <div className="rounded-[6px] border border-status-cancelled/50 bg-status-cancelled/10 px-3.5 py-2 text-xs text-status-cancelled">
+          {actionError}
+        </div>
+      )}
 
+      {/* Mobile (< lg): Column Tab Switcher */}
+      <div className="lg:hidden space-y-3">
+        <div
+          role="tablist"
+          aria-label="Order status columns"
+          className="flex gap-1.5 overflow-x-auto pb-1"
+        >
+          {columnsToShow.map((status) => {
+            const count = filteredOrders.filter(
+              (o) => o.status === status,
+            ).length;
+            const active = mobileStatus === status;
             return (
-              <Panel
-                key={order.id}
-                elevated
-                className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+              <button
+                key={status}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setMobileStatus(status)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                  active
+                    ? 'border-brass bg-brass text-bg'
+                    : 'border-line bg-surface text-muted'
+                }`}
               >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-sm font-medium text-brass tabular-nums">
-                      {order.number}
-                    </span>
-                    <StatusBadge status={order.status} />
-                    <span className="text-sm font-medium text-text truncate">
-                      {order.watch.brand} {order.watch.model}
-                    </span>
-                    {order.intakeMarks.length > 0 && (
-                      <span className="font-mono text-[11px] text-muted">
-                        · {order.intakeMarks.length} defect mark(s)
-                      </span>
-                    )}
-                    {latestReading && (
-                      <span className="font-mono text-[11px] text-status-timing-test tabular-nums">
-                        · {formatRateSpd(latestReading.rateSpd)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-                    <span>{order.client.name}</span>
-                    <span>{order.watchmaker.name}</span>
-                    <span className="font-mono tabular-nums">
-                      {formatUtcDateTime(order.startsAt)} ·{' '}
-                      {formatDuration(order.totalMinutes)}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-4 sm:justify-end shrink-0">
-                  <div className="text-right font-mono tabular-nums">
-                    <div className="text-sm font-semibold text-text">
-                      {formatCurrency(order.total)}
-                    </div>
-                    <div className="text-[11px] text-muted">
-                      {order.items.length} item(s)
-                    </div>
-                  </div>
-
-                  {nextStatus && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={busyId === order.id}
-                      onClick={() => handleAdvance(order.id, nextStatus)}
-                    >
-                      Advance
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                  )}
-                </div>
-              </Panel>
+                <span>{ORDER_STATUS_LABELS[status]}</span>
+                <span className="font-mono text-[11px] opacity-80 tabular-nums">
+                  {count}
+                </span>
+              </button>
             );
           })}
         </div>
+
+        <div className="space-y-2.5">
+          {mobileOrders.length === 0 ? (
+            <Panel className="p-8 text-center text-xs text-muted">
+              No orders in {ORDER_STATUS_LABELS[mobileStatus]}.
+            </Panel>
+          ) : (
+            mobileOrders.map((order) => (
+              <OrderCardContent
+                key={order.id}
+                order={order}
+                onOpen={() => openOrder(order.id)}
+                onStatusChange={(next) => void handleStatusChange(order.id, next)}
+              />
+            ))
+          )}
+        </div>
+      </div>
+
+      {/* Desktop (>= lg): Drag-and-Drop Kanban Board */}
+      <div className="hidden lg:block">
+        <DndContext
+          sensors={sensors}
+          onDragStart={handleDragStart}
+          onDragEnd={handleDragEnd}
+        >
+          <div
+            className={`grid gap-3 ${
+              showCancelled ? 'grid-cols-7' : 'grid-cols-6'
+            }`}
+          >
+            {columnsToShow.map((status) => (
+              <KanbanColumn
+                key={status}
+                status={status}
+                orders={filteredOrders.filter((o) => o.status === status)}
+                onOpenOrder={openOrder}
+                onStatusChange={(id, next) => void handleStatusChange(id, next)}
+              />
+            ))}
+          </div>
+
+          <DragOverlay>
+            {draggedOrder && (
+              <div className="w-56">
+                <OrderCardContent
+                  order={draggedOrder}
+                  onOpen={() => {}}
+                  isOverlay
+                />
+              </div>
+            )}
+          </DragOverlay>
+        </DndContext>
+      </div>
+
+      {/* Cancelled summary hint when hidden */}
+      {!showCancelled && orders.some((o) => o.status === 'cancelled') && (
+        <div className="flex items-center gap-2 text-xs text-muted">
+          <StatusBadge status="cancelled" />
+          <span>
+            {orders.filter((o) => o.status === 'cancelled').length} cancelled
+            order(s) hidden.
+          </span>
+        </div>
       )}
+
+      <OrderDrawer order={selectedOrder} onClose={closeOrder} />
     </div>
   );
 }
