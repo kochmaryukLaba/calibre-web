@@ -10,13 +10,10 @@ import {
 import { CATALOG } from './catalog.ts';
 import type { DataSource } from './DataSource.ts';
 import { LocalSource } from './LocalSource.ts';
+import { createBootDataSource } from './createDataSource.ts';
 import { buildOrderViews } from '../domain/orderView.ts';
 import { calculateWorkshopKpi, type WorkshopKpi } from '../domain/kpi.ts';
-import type {
-  Catalog,
-  DataSnapshot,
-  OrderView,
-} from '../domain/types.ts';
+import type { Catalog, DataSnapshot, OrderView } from '../domain/types.ts';
 
 interface DataContextValue {
   source: DataSource;
@@ -39,10 +36,32 @@ export function DataProvider({
   children: ReactNode;
   source?: DataSource;
 }) {
-  const [source] = useState<DataSource>(() => providedSource ?? new LocalSource());
+  const [source, setSource] = useState<DataSource>(
+    () => providedSource ?? new LocalSource(),
+  );
   const [snapshot, setSnapshot] = useState<DataSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  // Boot-time cloud auto-detection with 4s fallback to LocalSource
+  useEffect(() => {
+    if (providedSource) return;
+    const hasCloudEnv =
+      Boolean(import.meta.env.VITE_SUPABASE_URL?.trim()) &&
+      Boolean(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim());
+    if (!hasCloudEnv) return;
+
+    let active = true;
+    void createBootDataSource().then((resolved) => {
+      if (!active) return;
+      if (resolved.mode === 'cloud') {
+        setSource(resolved);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [providedSource]);
 
   const loadSnapshot = useCallback(async () => {
     try {
@@ -50,7 +69,9 @@ export function DataProvider({
       setSnapshot(next);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load demo data.');
+      setError(
+        err instanceof Error ? err.message : 'Failed to load demo data.',
+      );
     } finally {
       setLoading(false);
     }
@@ -106,7 +127,11 @@ export function DataProvider({
   const kpi = useMemo(
     () =>
       snapshot
-        ? calculateWorkshopKpi(CATALOG, snapshot.bookings, new Date().toISOString())
+        ? calculateWorkshopKpi(
+            CATALOG,
+            snapshot.bookings,
+            new Date().toISOString(),
+          )
         : null,
     [snapshot],
   );

@@ -146,11 +146,11 @@ export function HeroLoupe() {
       return;
     }
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     renderer.setPixelRatio(dpr);
     renderer.setSize(glHost.clientWidth, glHost.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.24;
+    renderer.toneMappingExposure = 1.28;
 
     glHost.innerHTML = '';
     glHost.appendChild(renderer.domElement);
@@ -178,6 +178,7 @@ export function HeroLoupe() {
 
     // Hero watch: Chronograph with Open-Heart balance wheel aperture at 6 o'clock
     const rig = buildProceduralWatch('chronograph', { openHeart: true });
+    rig.root.position.set(0, 0.08, 0);
     rig.root.rotation.set(-0.16, -0.22, 0.06);
     scene.add(rig.root);
 
@@ -405,7 +406,7 @@ export function HeroLoupe() {
       className="relative flex h-[clamp(540px,calc(100svh-57px),920px)] w-full overflow-hidden bg-bg select-none"
       style={{
         background:
-          'radial-gradient(65% 65% at 50% 48%, rgba(36, 30, 22, 0.72) 0%, #0B0C0E 72%)',
+          'radial-gradient(56% 48% at 50% 44%, rgba(44, 36, 24, 0.62) 0%, rgba(16, 17, 21, 0.35) 50%, #0B0C0E 84%)',
         touchAction: 'pan-y',
       }}
     >
@@ -426,18 +427,26 @@ export function HeroLoupe() {
       ) : (
         <div className="absolute inset-0 flex items-center justify-center p-8 opacity-85">
           <div className="w-full max-w-3xl">
-            <WatchSchematic2D watchClass="chronograph" interactive={false} />
+            <WatchSchematic2D watchClass="chronograph" interactive={false} borderless />
           </div>
         </div>
       )}
 
-      {/* Subtle top & bottom gradient scrims so typography stays effortlessly legible */}
+      {/* Seamless top & bottom fades so the Hero dissolves smoothly into #0B0C0E with zero visible seam */}
       <div
-        className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-bg/85 via-bg/35 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-44"
+        style={{
+          background:
+            'linear-gradient(to bottom, #0B0C0E 0%, rgba(11,12,14,0.65) 38%, rgba(11,12,14,0) 100%)',
+        }}
         aria-hidden="true"
       />
       <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-bg/95 via-bg/50 to-transparent"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-72"
+        style={{
+          background:
+            'linear-gradient(to top, #0B0C0E 0%, #0B0C0E 14%, rgba(11,12,14,0.84) 44%, rgba(11,12,14,0.34) 74%, rgba(11,12,14,0) 100%)',
+        }}
         aria-hidden="true"
       />
 

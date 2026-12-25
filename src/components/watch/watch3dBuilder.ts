@@ -450,7 +450,7 @@ function createDialTexture(
   watchClass: WatchClassId,
   openHeart: boolean,
 ): THREE.CanvasTexture {
-  const size = 1024;
+  const size = 2048;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -458,43 +458,62 @@ function createDialTexture(
   const cx = size / 2;
   const cy = size / 2;
 
+  ctx.save();
+  ctx.scale(2, 2); // crisp 2048px HiDPI coordinate space mapped onto 1024 logical units
+  const lSize = 1024;
+  const lCx = lSize / 2;
+  const lCy = lSize / 2;
+
   // Deep luxury enamel / sunburst finish
-  const grad = ctx.createRadialGradient(cx, cy - 110, 30, cx, cy, size * 0.54);
+  const grad = ctx.createRadialGradient(lCx, lCy - 110, 30, lCx, lCy, lSize * 0.54);
   if (watchClass === 'dress') {
-    grad.addColorStop(0, '#2a2e38');
+    grad.addColorStop(0, '#2c313d');
     grad.addColorStop(0.5, '#151820');
-    grad.addColorStop(1, '#090b0f');
+    grad.addColorStop(1, '#080a0e');
   } else if (watchClass === 'diver') {
-    grad.addColorStop(0, '#142030');
+    grad.addColorStop(0, '#162436');
     grad.addColorStop(0.55, '#0c131d');
-    grad.addColorStop(1, '#070a0f');
+    grad.addColorStop(1, '#06090e');
   } else {
-    grad.addColorStop(0, '#23262e');
-    grad.addColorStop(0.6, '#12141a');
-    grad.addColorStop(1, '#08090c');
+    grad.addColorStop(0, '#262a34');
+    grad.addColorStop(0.58, '#13161d');
+    grad.addColorStop(1, '#07080b');
   }
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, lSize, lSize);
 
   // Fine sunburst brushed rays
   ctx.save();
-  ctx.translate(cx, cy);
-  for (let i = 0; i < 240; i++) {
-    ctx.rotate((Math.PI * 2) / 240);
+  ctx.translate(lCx, lCy);
+  for (let i = 0; i < 360; i++) {
+    ctx.rotate((Math.PI * 2) / 360);
     ctx.fillStyle =
-      i % 2 === 0 ? 'rgba(255,255,255,0.022)' : 'rgba(0,0,0,0.025)';
-    ctx.fillRect(0, -1, size * 0.49, 2);
+      i % 2 === 0 ? 'rgba(255,255,255,0.026)' : 'rgba(0,0,0,0.028)';
+    ctx.fillRect(0, -0.8, lSize * 0.49, 1.6);
+  }
+  ctx.restore();
+
+  // Subtle concentric engine-turned guilloché pattern in inner dial medallion
+  ctx.save();
+  ctx.translate(lCx, lCy);
+  for (let r = 28; r <= 310; r += 6) {
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.strokeStyle =
+      r % 12 === 0 ? 'rgba(255,255,255,0.026)' : 'rgba(0,0,0,0.035)';
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
   }
   ctx.restore();
 
   // Precision railway minute track
   ctx.save();
-  ctx.translate(cx, cy);
-  const trackOuter = size * 0.455;
-  const trackInner = size * 0.435;
+  ctx.translate(lCx, lCy);
+  const trackOuter = lSize * 0.455;
+  const trackInner = lSize * 0.435;
   ctx.beginPath();
   ctx.arc(0, 0, trackOuter, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(212, 175, 106, 0.28)';
+  ctx.strokeStyle = 'rgba(212, 175, 106, 0.34)';
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
@@ -512,11 +531,11 @@ function createDialTexture(
     ctx.moveTo(Math.cos(angle) * r0, Math.sin(angle) * r0);
     ctx.lineTo(Math.cos(angle) * trackOuter, Math.sin(angle) * trackOuter);
     ctx.strokeStyle = isHour
-      ? 'rgba(242,240,235,0.88)'
+      ? 'rgba(242,240,235,0.92)'
       : isMin
-        ? 'rgba(242,240,235,0.52)'
-        : 'rgba(142,149,160,0.28)';
-    ctx.lineWidth = isHour ? 3 : isMin ? 1.8 : 1;
+        ? 'rgba(242,240,235,0.56)'
+        : 'rgba(142,149,160,0.3)';
+    ctx.lineWidth = isHour ? 2.8 : isMin ? 1.6 : 0.9;
     ctx.stroke();
   }
   ctx.restore();
@@ -525,11 +544,11 @@ function createDialTexture(
   ctx.fillStyle = '#F2F0EB';
   ctx.font = '600 38px "Cormorant Garamond", Georgia, serif';
   ctx.textAlign = 'center';
-  ctx.fillText('CALIBRE', cx, cy - 172);
+  ctx.fillText('CALIBRE', lCx, lCy - 172);
 
   // Subtle brass divider hairline under logo
   ctx.fillStyle = '#D4AF6A';
-  ctx.fillRect(cx - 32, cy - 156, 64, 1.5);
+  ctx.fillRect(lCx - 34, lCy - 156, 68, 1.5);
 
   ctx.fillStyle = '#D4AF6A';
   ctx.font = '500 14px "JetBrains Mono", monospace';
@@ -539,31 +558,31 @@ function createDialTexture(
       : watchClass === 'diver'
         ? '300M · CHRONOMETER'
         : 'CALIBRE 321 · CHRONOGRAPH',
-    cx,
-    cy - 132,
+    lCx,
+    lCy - 132,
   );
 
   // Chronograph subdials (skip 6 o'clock if openHeart exposes the balance wheel there)
   if (watchClass === 'chronograph') {
     const subs = [
-      { x: cx - 182, y: cy + 4, label: '60' },
-      { x: cx + 182, y: cy + 4, label: '30' },
-      ...(openHeart ? [] : [{ x: cx, y: cy + 184, label: '12' }]),
+      { x: lCx - 182, y: lCy + 4, label: '60' },
+      { x: lCx + 182, y: lCy + 4, label: '30' },
+      ...(openHeart ? [] : [{ x: lCx, y: lCy + 184, label: '12' }]),
     ];
     for (const sub of subs) {
       ctx.beginPath();
       ctx.arc(sub.x, sub.y, 94, 0, Math.PI * 2);
-      ctx.fillStyle = '#0a0c10';
+      ctx.fillStyle = '#090b0f';
       ctx.fill();
       ctx.lineWidth = 2.5;
-      ctx.strokeStyle = 'rgba(212, 175, 106, 0.55)';
+      ctx.strokeStyle = 'rgba(212, 175, 106, 0.6)';
       ctx.stroke();
 
-      for (let r = 20; r <= 82; r += 8) {
+      for (let r = 18; r <= 84; r += 6) {
         ctx.beginPath();
         ctx.arc(sub.x, sub.y, r, 0, Math.PI * 2);
-        ctx.strokeStyle = 'rgba(255,255,255,0.045)';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+        ctx.lineWidth = 0.8;
         ctx.stroke();
       }
       for (let t = 0; t < 12; t++) {
@@ -571,11 +590,11 @@ function createDialTexture(
         ctx.beginPath();
         ctx.moveTo(sub.x + Math.cos(a) * 68, sub.y + Math.sin(a) * 68);
         ctx.lineTo(sub.x + Math.cos(a) * 86, sub.y + Math.sin(a) * 86);
-        ctx.strokeStyle = 'rgba(242,240,235,0.75)';
-        ctx.lineWidth = t % 3 === 0 ? 3 : 1.5;
+        ctx.strokeStyle = 'rgba(242,240,235,0.78)';
+        ctx.lineWidth = t % 3 === 0 ? 2.8 : 1.4;
         ctx.stroke();
       }
-      ctx.fillStyle = '#AEB5C2';
+      ctx.fillStyle = '#C4CBD6';
       ctx.font = '600 18px "JetBrains Mono", monospace';
       ctx.fillText(sub.label, sub.x, sub.y - 44);
     }
@@ -583,47 +602,54 @@ function createDialTexture(
 
   // Diver framed date window at 3 o'clock
   if (watchClass === 'diver') {
-    ctx.fillStyle = '#090b0f';
-    ctx.fillRect(cx + 190, cy - 30, 74, 60);
+    ctx.fillStyle = '#080a0e';
+    ctx.fillRect(lCx + 190, lCy - 30, 74, 60);
     ctx.strokeStyle = '#D4AF6A';
     ctx.lineWidth = 3.5;
-    ctx.strokeRect(cx + 190, cy - 30, 74, 60);
+    ctx.strokeRect(lCx + 190, lCy - 30, 74, 60);
     ctx.fillStyle = '#F2F0EB';
     ctx.font = '600 34px "JetBrains Mono", monospace';
-    ctx.fillText('25', cx + 227, cy + 12);
+    ctx.fillText('25', lCx + 227, lCy + 12);
   }
 
   ctx.fillStyle = '#8E95A0';
   ctx.font = '500 13px "JetBrains Mono", monospace';
-  ctx.fillText('SWISS DEMO CALIBRE', cx, cy + 392);
+  ctx.fillText('SWISS DEMO CALIBRE', lCx, lCy + 392);
+
+  ctx.restore();
+  void cx;
+  void cy;
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = 16;
   return texture;
 }
 
 function createBezelTexture(watchClass: WatchClassId): THREE.CanvasTexture | null {
   if (watchClass === 'dress') return null;
 
-  const size = 1024;
+  const size = 2048;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  const cx = size / 2;
-  const cy = size / 2;
+  ctx.save();
+  ctx.scale(2, 2);
+  const lSize = 1024;
+  const cx = lSize / 2;
+  const cy = lSize / 2;
 
   // Glossy ceramic bezel insert base
-  const g = ctx.createRadialGradient(cx, cy, size * 0.35, cx, cy, size * 0.5);
-  g.addColorStop(0, '#0d1016');
-  g.addColorStop(1, '#181d26');
+  const g = ctx.createRadialGradient(cx, cy, lSize * 0.35, cx, cy, lSize * 0.5);
+  g.addColorStop(0, '#0b0e14');
+  g.addColorStop(1, '#191f2a');
   ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, lSize, lSize);
 
   ctx.save();
   ctx.translate(cx, cy);
-  const rMid = size * 0.445;
+  const rMid = lSize * 0.445;
 
   if (watchClass === 'diver') {
     for (let i = 0; i < 60; i++) {
@@ -676,7 +702,7 @@ function createBezelTexture(watchClass: WatchClassId): THREE.CanvasTexture | nul
       ctx.beginPath();
       ctx.moveTo(Math.cos(a) * (rMid - 16), Math.sin(a) * (rMid - 16));
       ctx.lineTo(Math.cos(a) * (rMid - 3), Math.sin(a) * (rMid - 3));
-      ctx.strokeStyle = 'rgba(212,175,106,0.75)';
+      ctx.strokeStyle = 'rgba(212,175,106,0.82)';
       ctx.lineWidth = 2;
       ctx.stroke();
     }
@@ -693,9 +719,10 @@ function createBezelTexture(watchClass: WatchClassId): THREE.CanvasTexture | nul
   }
 
   ctx.restore();
+  ctx.restore();
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = 16;
   return texture;
 }
 
