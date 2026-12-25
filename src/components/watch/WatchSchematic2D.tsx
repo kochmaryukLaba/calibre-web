@@ -25,6 +25,7 @@ interface WatchSchematic2DProps {
   activeZone?: ZoneId | null;
   onToggleZone?: (zoneId: ZoneId) => void;
   onHoverZone?: (zoneId: ZoneId | null) => void;
+  onPlaceMark?: (x: number, y: number) => void;
   marks?: readonly IntakeMark[];
   interactive?: boolean;
   borderless?: boolean;
@@ -37,6 +38,7 @@ export function WatchSchematic2D({
   activeZone = null,
   onToggleZone,
   onHoverZone,
+  onPlaceMark,
   marks = [],
   interactive = true,
   borderless = false,
@@ -68,9 +70,17 @@ export function WatchSchematic2D({
     >
       <svg
         viewBox={schematic.viewBox}
-        className="block h-full w-full select-none"
+        className={`block h-full w-full select-none ${onPlaceMark ? 'cursor-crosshair' : ''}`}
         role="img"
         aria-label={`${watchClass} watch technical schematic with 5 selectable assemblies`}
+        onClick={(e) => {
+          if (!onPlaceMark) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          if (rect.width === 0 || rect.height === 0) return;
+          const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+          onPlaceMark(nx, ny);
+        }}
       >
         {/* Subtle technical grid */}
         <defs>

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface TimegrapherHudProps {
   overhauled: boolean;
@@ -11,10 +11,48 @@ export function TimegrapherHud({
 }: TimegrapherHudProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overhauledRef = useRef(overhauled);
+  const [telemetry, setTelemetry] = useState(() => ({
+    rate: overhauled ? 0.6 : -18.4,
+    amp: overhauled ? 296 : 232,
+    beat: overhauled ? 0.1 : 1.8,
+  }));
+  const telemetryRef = useRef(telemetry);
 
   useEffect(() => {
     overhauledRef.current = overhauled;
-  }, [overhauled]);
+    const target = overhauled
+      ? { rate: 0.6, amp: 296, beat: 0.1 }
+      : { rate: -18.4, amp: 232, beat: 1.8 };
+
+    if (reducedMotion) {
+      telemetryRef.current = target;
+      const id = window.requestAnimationFrame(() => setTelemetry(target));
+      return () => window.cancelAnimationFrame(id);
+    }
+
+    const from = { ...telemetryRef.current };
+    const start = performance.now();
+    const duration = 750;
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - start) / duration);
+      const e = 1 - Math.pow(1 - t, 3);
+      const next = {
+        rate: from.rate + (target.rate - from.rate) * e,
+        amp: Math.round(from.amp + (target.amp - from.amp) * e),
+        beat: from.beat + (target.beat - from.beat) * e,
+      };
+      telemetryRef.current = next;
+      setTelemetry(next);
+      if (t < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [overhauled, reducedMotion]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -121,10 +159,10 @@ export function TimegrapherHud({
               : 'font-medium text-status-cancelled'
           }
         >
-          {overhauled ? '+0.6 s/day' : '-18.4 s/day'}
+          {telemetry.rate > 0 ? `+${telemetry.rate.toFixed(1)}` : telemetry.rate.toFixed(1)} s/day
         </span>
-        <span className="text-text">{overhauled ? '296°' : '232°'}</span>
-        <span className="text-muted">{overhauled ? '0.1 ms' : '1.8 ms'}</span>
+        <span className="text-text">{telemetry.amp}°</span>
+        <span className="text-muted">{telemetry.beat.toFixed(1)} ms</span>
       </div>
     </div>
   );

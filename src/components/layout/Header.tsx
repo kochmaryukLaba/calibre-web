@@ -154,7 +154,7 @@ export function Header() {
 
                   <div className="mt-3 rounded-[6px] border border-line bg-bg p-3">
                     <div className="text-[11px] text-muted">
-                      Desktop Pair Code (8-char)
+                      Session Code (8-char)
                     </div>
                     <div className="mt-1 flex items-center justify-between gap-2">
                       <code className="font-mono text-base font-medium tracking-[0.18em] text-brass tabular-nums">

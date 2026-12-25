@@ -67,6 +67,8 @@ export function HeroLoupe() {
   const sweepStartRef = useRef<number | null>(null);
   const wearAmountRef = useRef(1); // 1 = worn/scratched, 0 = restored
   const pointerActiveRef = useRef(false);
+  const loupeTargetAlphaRef = useRef(1);
+  const loupeAlphaRef = useRef(1);
   const pointerTargetRef = useRef({ x: 0.54, y: 0.48 }); // normalized 0..1
   const pointerCurrentRef = useRef({ x: 0.54, y: 0.48 });
 
@@ -108,7 +110,11 @@ export function HeroLoupe() {
   };
 
   const handlePointerMove = (e: PointerEvent<HTMLElement>) => {
-    if (e.target instanceof Element && e.target.closest('button, a')) return;
+    if (e.target instanceof Element && e.target.closest('button, a')) {
+      loupeTargetAlphaRef.current = 0;
+      return;
+    }
+    loupeTargetAlphaRef.current = 1;
     const rect = sectionRef.current?.getBoundingClientRect();
     if (!rect || rect.width === 0 || rect.height === 0) return;
     pointerActiveRef.current = true;
@@ -116,6 +122,11 @@ export function HeroLoupe() {
       x: Math.max(0.06, Math.min(0.94, (e.clientX - rect.left) / rect.width)),
       y: Math.max(0.08, Math.min(0.92, (e.clientY - rect.top) / rect.height)),
     };
+  };
+
+  const handlePointerLeave = () => {
+    loupeTargetAlphaRef.current = 1;
+    pointerActiveRef.current = false;
   };
 
   useEffect(() => {
@@ -281,12 +292,19 @@ export function HeroLoupe() {
         loupeCtx.fillRect(0, 0, width, height);
       }
 
-      // 2. Optical 2.5x Watchmaker's Loupe
+      // 2. Optical 2.5x Watchmaker's Loupe (smoothly fades when pointer hovers over CTA buttons)
+      loupeAlphaRef.current +=
+        (loupeTargetAlphaRef.current - loupeAlphaRef.current) *
+        (reducedMotion ? 1 : 0.18);
+      if (loupeAlphaRef.current < 0.02) return;
+
       const lx = pointerCurrentRef.current.x * width;
       const ly = pointerCurrentRef.current.y * height;
       const radius = width < 640 ? 72 : 104;
       const zoom = 2.5;
 
+      loupeCtx.save();
+      loupeCtx.globalAlpha = loupeAlphaRef.current;
       loupeCtx.save();
       loupeCtx.beginPath();
       loupeCtx.arc(lx, ly, radius, 0, Math.PI * 2);
@@ -385,6 +403,7 @@ export function HeroLoupe() {
       loupeCtx.font = '500 10px "JetBrains Mono", monospace';
       loupeCtx.textAlign = 'center';
       loupeCtx.fillText('2.5×', lx, ly + radius + 14);
+      loupeCtx.restore();
     };
 
     rafId = window.requestAnimationFrame(animate);
@@ -403,6 +422,7 @@ export function HeroLoupe() {
       ref={sectionRef}
       onPointerMove={handlePointerMove}
       onPointerDown={handlePointerMove}
+      onPointerLeave={handlePointerLeave}
       className="relative flex h-[clamp(540px,calc(100svh-57px),920px)] w-full overflow-hidden bg-bg select-none"
       style={{
         background:

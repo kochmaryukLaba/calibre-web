@@ -1,5 +1,10 @@
 import { CATALOG } from './catalog.ts';
-import type { DataSource, GetSlotsRequest } from './DataSource.ts';
+import type {
+  DataSource,
+  GetSlotsRequest,
+  IntakeMarkInput,
+  TimingReadingInput,
+} from './DataSource.ts';
 import { createDemoSnapshot } from './seed.ts';
 import { canTransitionStatus } from '../domain/kpi.ts';
 import { calculateDiscountedTotal, calculateQuote } from '../domain/price.ts';
@@ -445,6 +450,73 @@ export class LocalSource implements DataSource {
     snapshot.session.revision += 1;
     this.writeSnapshot(snapshot, true);
     return structuredClone(booking);
+  }
+
+  async saveIntakeMarks(
+    bookingId: string,
+    marks: IntakeMarkInput[],
+  ): Promise<void> {
+    const snapshot = this.readSnapshot();
+    const exists = snapshot.bookings.some((b) => b.id === bookingId);
+    if (!exists) {
+      throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
+    }
+
+    snapshot.intakeMarks = snapshot.intakeMarks.filter(
+      (m) => m.bookingId !== bookingId,
+    );
+    marks.forEach((mark, idx) => {
+      snapshot.intakeMarks.push({
+        id: `${bookingId}-mark-${Date.now()}-${idx}`,
+        bookingId,
+        x: Math.max(0, Math.min(1, Number(mark.x.toFixed(4)))),
+        y: Math.max(0, Math.min(1, Number(mark.y.toFixed(4)))),
+        kind: mark.kind,
+        note: mark.note.trim(),
+      });
+    });
+
+    snapshot.session.revision += 1;
+    this.writeSnapshot(snapshot, true);
+  }
+
+  async saveTimingReadings(
+    bookingId: string,
+    readings: TimingReadingInput[],
+  ): Promise<void> {
+    const snapshot = this.readSnapshot();
+    const exists = snapshot.bookings.some((b) => b.id === bookingId);
+    if (!exists) {
+      throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
+    }
+
+    const nowIso = this.now();
+    for (const r of readings) {
+      const existingIdx = snapshot.timingReadings.findIndex(
+        (t) => t.bookingId === bookingId && t.stage === r.stage,
+      );
+      const next = {
+        id:
+          existingIdx >= 0
+            ? snapshot.timingReadings[existingIdx].id
+            : `${bookingId}-timing-${r.stage}`,
+        bookingId,
+        stage: r.stage,
+        rateSpd: Number(r.rateSpd.toFixed(1)),
+        amplitudeDeg: Math.max(0, Math.min(400, Math.round(r.amplitudeDeg))),
+        beatErrorMs: Math.max(0, Number(r.beatErrorMs.toFixed(1))),
+        waterAtm: Math.max(0, Math.round(r.waterAtm)),
+        measuredAt: nowIso,
+      };
+      if (existingIdx >= 0) {
+        snapshot.timingReadings[existingIdx] = next;
+      } else {
+        snapshot.timingReadings.push(next);
+      }
+    }
+
+    snapshot.session.revision += 1;
+    this.writeSnapshot(snapshot, true);
   }
 
   async resetDemo(): Promise<DataSnapshot> {

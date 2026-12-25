@@ -3,10 +3,11 @@ import { Link } from 'react-router';
 import { ArrowRight } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import { calculatePackageQuote } from '../domain/price.ts';
-import { formatCurrency, formatDuration } from '../domain/format.ts';
+import { formatDuration } from '../domain/format.ts';
 import type { WatchClassId, ZoneId } from '../domain/types.ts';
 import { HeroLoupe } from '../components/hero/HeroLoupe.tsx';
 import { WatchSchematic2D } from '../components/watch/WatchSchematic2D.tsx';
+import { RollingMoney } from '../components/ui/RollingMoney.tsx';
 import { Button } from '../components/ui/Button.tsx';
 
 const WORKFLOW_STEPS = [
@@ -159,7 +160,7 @@ export function HomePage() {
                       </span>
                       <span className="text-right font-mono tabular-nums">
                         <span className="block text-lg font-medium text-text">
-                          {formatCurrency(quote.total)}
+                          <RollingMoney value={quote.total} />
                         </span>
                         <span className="mt-1 block text-xs text-muted">
                           {formatDuration(quote.totalMinutes)}

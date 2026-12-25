@@ -38,6 +38,7 @@ import {
 import { WatchViewer3D } from '../components/watch/WatchViewer3D.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { Button } from '../components/ui/Button.tsx';
+import { RollingMoney } from '../components/ui/RollingMoney.tsx';
 
 type BookingStep = 1 | 2 | 3;
 
@@ -99,6 +100,11 @@ export function BookPage() {
   })();
 
   const [step, setStep] = useState<BookingStep>(1);
+
+  const goToStep = (next: BookingStep) => {
+    setStep(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   // Step 1 state
   const [watchClass, setWatchClass] = useState<WatchClassId>(initialClass);
@@ -341,7 +347,7 @@ export function BookPage() {
                 <button
                   type="button"
                   disabled={!s.enabled}
-                  onClick={() => s.enabled && setStep(s.num)}
+                  onClick={() => s.enabled && goToStep(s.num)}
                   aria-current={isCurrent ? 'step' : undefined}
                   className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                     isCurrent
@@ -673,14 +679,14 @@ export function BookPage() {
               </div>
 
               <div className="flex justify-between pt-2">
-                <Button variant="secondary" onClick={() => setStep(1)}>
+                <Button variant="secondary" onClick={() => goToStep(1)}>
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   Back to Services
                 </Button>
                 <Button
                   variant="primary"
                   disabled={!canGoStep3}
-                  onClick={() => setStep(3)}
+                  onClick={() => goToStep(3)}
                 >
                   Continue to Details
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -818,7 +824,7 @@ export function BookPage() {
               </Panel>
 
               <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                <Button variant="secondary" onClick={() => setStep(2)}>
+                <Button variant="secondary" onClick={() => goToStep(2)}>
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   Back to Schedule
                 </Button>
@@ -939,16 +945,29 @@ export function BookPage() {
               </div>
             )}
 
-            <div className="border-t border-white/[0.06] bg-bg/45 p-4 space-y-3.5">
-              <div className="flex items-baseline justify-between font-mono tabular-nums">
+            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-surface/95 px-4 py-3 backdrop-blur-md lg:static lg:border-t lg:border-white/[0.06] lg:bg-bg/45 lg:p-4 lg:backdrop-blur-none space-y-3.5">
+              <div className="flex items-center justify-between gap-4 font-mono tabular-nums lg:items-baseline">
                 <div>
-                  <div className="text-2xl font-semibold text-brass">
-                    {formatCurrency(quote.total)}
+                  <div className="text-xl font-semibold text-brass lg:text-2xl">
+                    <RollingMoney value={quote.total} />
                   </div>
                   <div className="text-[11px] text-muted">
                     {formatDuration(quote.totalMinutes)} bench time
                   </div>
                 </div>
+
+                {step === 1 && (
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    className="lg:hidden h-10 px-4"
+                    disabled={!canGoStep2}
+                    onClick={() => goToStep(2)}
+                  >
+                    Choose Time
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                )}
 
                 {step > 1 && (
                   <button
@@ -984,7 +1003,7 @@ export function BookPage() {
               )}
 
               {selectedSlot && (
-                <div className="space-y-1 border-t border-white/[0.06] pt-2.5 text-xs">
+                <div className="hidden lg:block space-y-1 border-t border-white/[0.06] pt-2.5 text-xs">
                   <div className="flex justify-between">
                     <span className="text-muted">Master</span>
                     <span className="text-text font-medium">
@@ -1009,9 +1028,9 @@ export function BookPage() {
               {step === 1 && (
                 <Button
                   variant="primary"
-                  className="w-full"
+                  className="hidden lg:inline-flex w-full"
                   disabled={!canGoStep2}
-                  onClick={() => setStep(2)}
+                  onClick={() => goToStep(2)}
                 >
                   Choose Time
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />

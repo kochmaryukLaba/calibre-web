@@ -1,6 +1,11 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import { CATALOG } from './catalog.ts';
-import type { DataSource, GetSlotsRequest } from './DataSource.ts';
+import type {
+  DataSource,
+  GetSlotsRequest,
+  IntakeMarkInput,
+  TimingReadingInput,
+} from './DataSource.ts';
 import { getAvailableSlots } from '../domain/schedule.ts';
 import {
   DataSourceError,
@@ -370,6 +375,41 @@ export class SupabaseSource implements DataSource {
     }
     this.emit();
     return mapBooking(data);
+  }
+
+  async saveIntakeMarks(
+    bookingId: string,
+    marks: IntakeMarkInput[],
+  ): Promise<void> {
+    const { error } = await this.client.rpc('save_intake_marks', {
+      p_booking_id: bookingId,
+      p_marks: marks.map((m) => ({
+        x: m.x,
+        y: m.y,
+        kind: m.kind,
+        note: m.note,
+      })),
+    });
+    if (error) throw mapRpcError(error);
+    this.emit();
+  }
+
+  async saveTimingReadings(
+    bookingId: string,
+    readings: TimingReadingInput[],
+  ): Promise<void> {
+    const { error } = await this.client.rpc('save_timing_readings', {
+      p_booking_id: bookingId,
+      p_readings: readings.map((r) => ({
+        stage: r.stage,
+        rate_spd: r.rateSpd,
+        amplitude_deg: r.amplitudeDeg,
+        beat_error_ms: r.beatErrorMs,
+        water_atm: r.waterAtm,
+      })),
+    });
+    if (error) throw mapRpcError(error);
+    this.emit();
   }
 
   async resetDemo(): Promise<DataSnapshot> {
