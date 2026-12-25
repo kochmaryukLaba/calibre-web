@@ -1,0 +1,462 @@
+import { CATALOG } from './catalog.ts';
+import type { DataSource, GetSlotsRequest } from './DataSource.ts';
+import { createDemoSnapshot } from './seed.ts';
+import { canTransitionStatus } from '../domain/kpi.ts';
+import { calculateDiscountedTotal, calculateQuote } from '../domain/price.ts';
+import {
+  computeEndsAt,
+  getAvailableSlots,
+  isWatchmakerAvailable,
+} from '../domain/schedule.ts';
+import {
+  DataSourceError,
+  type Booking,
+  type Catalog,
+  type CreateBookingInput,
+  type DataSnapshot,
+  type OrderStatus,
+  type TimeSlot,
+  type UpdateOrderInput,
+} from '../domain/types.ts';
+
+export const LOCAL_STORAGE_KEY = 'calibre_studio_demo_v1';
+export const BROADCAST_CHANNEL_NAME = 'calibre-studio-demo-v1';
+const SCHEMA_VERSION = 1;
+
+interface StoredPayload {
+  schemaVersion: number;
+  snapshot: DataSnapshot;
+}
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+export interface LocalSourceOptions {
+  catalog?: Catalog;
+  storage?: StorageLike;
+  storageKey?: string;
+  channelName?: string;
+  now?: () => string;
+}
+
+class MemoryStorage implements StorageLike {
+  private readonly map = new Map<string, string>();
+
+  getItem(key: string): string | null {
+    return this.map.get(key) ?? null;
+  }
+
+  setItem(key: string, value: string): void {
+    this.map.set(key, value);
+  }
+
+  removeItem(key: string): void {
+    this.map.delete(key);
+  }
+}
+
+function makeId(prefix: string): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
+  }
+  return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function isValidSnapshot(value: unknown): value is DataSnapshot {
+  if (!value || typeof value !== 'object') return false;
+  const s = value as Partial<DataSnapshot>;
+  return (
+    s.mode === 'local' &&
+    Boolean(s.session?.pairCode) &&
+    Array.isArray(s.clients) &&
+    Array.isArray(s.watches) &&
+    Array.isArray(s.bookings) &&
+    Array.isArray(s.bookingItems) &&
+    Array.isArray(s.intakeMarks) &&
+    Array.isArray(s.timingReadings)
+  );
+}
+
+function validatePhone(phone: string): void {
+  const digits = phone.replace(/\D/g, '');
+  if (digits.length < 7 || digits.length > 15) {
+    throw new DataSourceError(
+      'validation',
+      'Phone number must contain between 7 and 15 digits.',
+    );
+  }
+}
+
+export class LocalSource implements DataSource {
+  readonly mode = 'local' as const;
+
+  private readonly catalog: Catalog;
+  private readonly storage: StorageLike;
+  private readonly storageKey: string;
+  private readonly now: () => string;
+  private readonly listeners = new Set<() => void>();
+  private channel: BroadcastChannel | null = null;
+  private storageListener: ((event: StorageEvent) => void) | null = null;
+
+  constructor(options: LocalSourceOptions = {}) {
+    this.catalog = options.catalog ?? CATALOG;
+    this.storageKey = options.storageKey ?? LOCAL_STORAGE_KEY;
+    this.now = options.now ?? (() => new Date().toISOString());
+    this.storage =
+      options.storage ??
+      (typeof window !== 'undefined' && window.localStorage
+        ? window.localStorage
+        : new MemoryStorage());
+
+    const channelName = options.channelName ?? BROADCAST_CHANNEL_NAME;
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        this.channel = new BroadcastChannel(channelName);
+        this.channel.onmessage = () => {
+          this.emit();
+        };
+      } catch {
+        this.channel = null;
+      }
+    }
+
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      this.storageListener = (event: StorageEvent) => {
+        if (event.key === this.storageKey) {
+          this.emit();
+        }
+      };
+      window.addEventListener('storage', this.storageListener);
+    }
+  }
+
+  dispose(): void {
+    this.channel?.close();
+    this.channel = null;
+    if (this.storageListener && typeof window !== 'undefined') {
+      window.removeEventListener('storage', this.storageListener);
+      this.storageListener = null;
+    }
+    this.listeners.clear();
+  }
+
+  private emit(): void {
+    for (const listener of this.listeners) {
+      listener();
+    }
+  }
+
+  private broadcast(): void {
+    this.emit();
+    try {
+      this.channel?.postMessage({ type: 'snapshot-updated', ts: Date.now() });
+    } catch {
+      // Ignore BroadcastChannel errors in restricted contexts
+    }
+  }
+
+  private readSnapshot(): DataSnapshot {
+    const raw = this.storage.getItem(this.storageKey);
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as Partial<StoredPayload>;
+        if (
+          parsed.schemaVersion === SCHEMA_VERSION &&
+          isValidSnapshot(parsed.snapshot)
+        ) {
+          return parsed.snapshot;
+        }
+      } catch {
+        // Corrupted storage — reseed below
+      }
+    }
+
+    const fresh = createDemoSnapshot(this.catalog, this.now());
+    this.writeSnapshot(fresh, false);
+    return fresh;
+  }
+
+  private writeSnapshot(snapshot: DataSnapshot, notify = true): void {
+    const payload: StoredPayload = {
+      schemaVersion: SCHEMA_VERSION,
+      snapshot,
+    };
+    this.storage.setItem(this.storageKey, JSON.stringify(payload));
+    if (notify) {
+      this.broadcast();
+    }
+  }
+
+  async getCatalog(): Promise<Catalog> {
+    return this.catalog;
+  }
+
+  async getSnapshot(): Promise<DataSnapshot> {
+    return structuredClone(this.readSnapshot());
+  }
+
+  async getSlots(params: GetSlotsRequest): Promise<TimeSlot[]> {
+    const snapshot = this.readSnapshot();
+    return getAvailableSlots({
+      catalog: this.catalog,
+      bookings: snapshot.bookings,
+      dateUtc: params.dateUtc,
+      durationMinutes: params.durationMinutes,
+      watchmakerId: params.watchmakerId,
+      nowIso: this.now(),
+    });
+  }
+
+  async createBooking(input: CreateBookingInput): Promise<Booking> {
+    if ('price' in (input as unknown as Record<string, unknown>)) {
+      throw new DataSourceError(
+        'validation',
+        'Client-supplied prices are not accepted.',
+      );
+    }
+
+    const clientName = input.clientName.trim();
+    const clientPhone = input.clientPhone.trim();
+    const watchBrand = input.watchBrand.trim();
+    const watchModel = input.watchModel.trim();
+    const watchReference = input.watchReference.trim();
+
+    if (!clientName) {
+      throw new DataSourceError('validation', 'Client name is required.');
+    }
+    validatePhone(clientPhone);
+    if (!watchBrand || !watchModel) {
+      throw new DataSourceError('validation', 'Watch brand and model are required.');
+    }
+    if (input.items.length === 0) {
+      throw new DataSourceError(
+        'validation',
+        'Select at least one service to create a booking.',
+      );
+    }
+
+    const quote = calculateQuote(this.catalog, input.watchClass, input.items, 0);
+    const startsAtMs = Date.parse(input.startsAt);
+    const nowIso = this.now();
+    if (Number.isNaN(startsAtMs) || startsAtMs <= Date.parse(nowIso)) {
+      throw new DataSourceError(
+        'validation',
+        'Booking start time must be in the future.',
+      );
+    }
+
+    const startsAt = new Date(startsAtMs).toISOString();
+    const endsAt = computeEndsAt(startsAt, quote.totalMinutes, this.catalog.studioHours);
+
+    const snapshot = this.readSnapshot();
+
+    // Resolve watchmaker
+    let resolvedWatchmakerId: string | undefined;
+    if (input.watchmakerId === 'any') {
+      resolvedWatchmakerId = this.catalog.watchmakers.find((w) =>
+        isWatchmakerAvailable(snapshot.bookings, w.id, startsAt, endsAt),
+      )?.id;
+    } else {
+      const exists = this.catalog.watchmakers.some((w) => w.id === input.watchmakerId);
+      if (!exists) {
+        throw new DataSourceError(
+          'validation',
+          `Unknown watchmaker: ${input.watchmakerId}`,
+        );
+      }
+      if (isWatchmakerAvailable(snapshot.bookings, input.watchmakerId, startsAt, endsAt)) {
+        resolvedWatchmakerId = input.watchmakerId;
+      }
+    }
+
+    if (!resolvedWatchmakerId) {
+      throw new DataSourceError(
+        'slot_taken',
+        'That time slot is no longer available. Please choose another slot.',
+      );
+    }
+
+    // Reuse existing client by phone if found, otherwise create new
+    const normalizedPhone = clientPhone.replace(/\D/g, '');
+    let client = snapshot.clients.find(
+      (c) => c.phone.replace(/\D/g, '') === normalizedPhone,
+    );
+    if (!client) {
+      client = {
+        id: makeId('cl'),
+        name: clientName,
+        phone: clientPhone,
+      };
+      snapshot.clients.push(client);
+    }
+
+    const watch = {
+      id: makeId('wt'),
+      clientId: client.id,
+      brand: watchBrand,
+      model: watchModel,
+      reference: watchReference,
+      watchClass: input.watchClass,
+    };
+    snapshot.watches.push(watch);
+
+    const orderNumber = `CS-${snapshot.session.nextNumber}`;
+    snapshot.session.nextNumber += 1;
+    snapshot.session.revision += 1;
+
+    const booking: Booking = {
+      id: makeId('bk'),
+      number: orderNumber,
+      clientId: client.id,
+      watchId: watch.id,
+      watchmakerId: resolvedWatchmakerId,
+      handoffMode: input.handoffMode,
+      startsAt,
+      endsAt,
+      status: 'received',
+      discountPct: 0,
+      subtotal: quote.subtotal,
+      total: quote.total,
+      notes: (input.notes ?? '').trim(),
+      createdAt: nowIso,
+      deliveredAt: null,
+    };
+
+    snapshot.bookings.push(booking);
+
+    quote.items.forEach((item, index) => {
+      snapshot.bookingItems.push({
+        id: `${booking.id}-item-${index + 1}`,
+        bookingId: booking.id,
+        serviceId: item.serviceId,
+        zoneId: item.zoneId,
+        serviceName: item.serviceName,
+        price: item.price,
+        minutes: item.minutes,
+      });
+    });
+
+    this.writeSnapshot(snapshot, true);
+    return structuredClone(booking);
+  }
+
+  async setStatus(bookingId: string, status: OrderStatus): Promise<Booking> {
+    const snapshot = this.readSnapshot();
+    const booking = snapshot.bookings.find((b) => b.id === bookingId);
+    if (!booking) {
+      throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
+    }
+
+    if (!canTransitionStatus(booking.status, status)) {
+      throw new DataSourceError(
+        'validation',
+        `Cannot transition order from "${booking.status}" to "${status}".`,
+      );
+    }
+
+    booking.status = status;
+    booking.deliveredAt = status === 'delivered' ? this.now() : null;
+    snapshot.session.revision += 1;
+
+    this.writeSnapshot(snapshot, true);
+    return structuredClone(booking);
+  }
+
+  async updateOrder(bookingId: string, input: UpdateOrderInput): Promise<Booking> {
+    const snapshot = this.readSnapshot();
+    const booking = snapshot.bookings.find((b) => b.id === bookingId);
+    if (!booking) {
+      throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
+    }
+
+    const nextDiscount =
+      input.discountPct !== undefined ? input.discountPct : booking.discountPct;
+
+    if (input.items !== undefined) {
+      if (input.items.length === 0) {
+        throw new DataSourceError(
+          'validation',
+          'An order must contain at least one service.',
+        );
+      }
+      const watch = snapshot.watches.find((w) => w.id === booking.watchId);
+      if (!watch) {
+        throw new DataSourceError('not_found', 'Associated watch not found.');
+      }
+      const quote = calculateQuote(
+        this.catalog,
+        watch.watchClass,
+        input.items,
+        nextDiscount,
+      );
+      const nextEndsAt = computeEndsAt(
+        booking.startsAt,
+        quote.totalMinutes,
+        this.catalog.studioHours,
+      );
+
+      if (
+        booking.status !== 'cancelled' &&
+        !isWatchmakerAvailable(
+          snapshot.bookings,
+          booking.watchmakerId,
+          booking.startsAt,
+          nextEndsAt,
+          booking.id,
+        )
+      ) {
+        throw new DataSourceError(
+          'slot_taken',
+          'Adding those services overlaps the watchmaker’s next appointment.',
+        );
+      }
+
+      snapshot.bookingItems = snapshot.bookingItems.filter(
+        (item) => item.bookingId !== booking.id,
+      );
+      quote.items.forEach((item, index) => {
+        snapshot.bookingItems.push({
+          id: `${booking.id}-item-${index + 1}`,
+          bookingId: booking.id,
+          serviceId: item.serviceId,
+          zoneId: item.zoneId,
+          serviceName: item.serviceName,
+          price: item.price,
+          minutes: item.minutes,
+        });
+      });
+
+      booking.subtotal = quote.subtotal;
+      booking.discountPct = quote.discountPct;
+      booking.total = quote.total;
+      booking.endsAt = nextEndsAt;
+    } else if (input.discountPct !== undefined) {
+      booking.total = calculateDiscountedTotal(booking.subtotal, nextDiscount);
+      booking.discountPct = nextDiscount;
+    }
+
+    if (input.notes !== undefined) {
+      booking.notes = input.notes.trim();
+    }
+
+    snapshot.session.revision += 1;
+    this.writeSnapshot(snapshot, true);
+    return structuredClone(booking);
+  }
+
+  async resetDemo(): Promise<DataSnapshot> {
+    const fresh = createDemoSnapshot(this.catalog, this.now());
+    this.writeSnapshot(fresh, true);
+    return structuredClone(fresh);
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+}

@@ -1,0 +1,239 @@
+export type WatchClassId = 'dress' | 'diver' | 'chronograph';
+
+export type ZoneId =
+  | 'crystal'
+  | 'bezel'
+  | 'dial'
+  | 'movement'
+  | 'case_bracelet';
+
+export type ServiceScope = 'zone' | 'watch';
+
+export type OrderStatus =
+  | 'received'
+  | 'diagnostics'
+  | 'in_service'
+  | 'timing_test'
+  | 'ready'
+  | 'delivered'
+  | 'cancelled';
+
+export const BOARD_STATUSES: readonly OrderStatus[] = [
+  'received',
+  'diagnostics',
+  'in_service',
+  'timing_test',
+  'ready',
+  'delivered',
+] as const;
+
+export const ACTIVE_STATUSES: readonly OrderStatus[] = [
+  'received',
+  'diagnostics',
+  'in_service',
+  'timing_test',
+  'ready',
+] as const;
+
+export type HandoffMode = 'studio' | 'courier';
+
+export type IntakeMarkKind = 'scratch' | 'dent' | 'lume_wear' | 'moisture';
+
+export type TimingStage = 'before' | 'after';
+
+export interface StudioHours {
+  openHourUtc: number;
+  closeHourUtc: number;
+  lastStartHourUtc: number;
+}
+
+export interface WatchClass {
+  id: WatchClassId;
+  name: string;
+  subtitle: string;
+  caseMm: number;
+  caliberFactor: number;
+}
+
+export interface WatchZone {
+  id: ZoneId;
+  name: string;
+  layerOrder: number;
+  complexity: number;
+}
+
+export interface ServiceDef {
+  id: string;
+  name: string;
+  shortDescription: string;
+  scope: ServiceScope;
+  zones: ZoneId[];
+  basePrice: number;
+  baseMinutes: number;
+  minPrice: number;
+}
+
+export interface ServiceSelection {
+  serviceId: string;
+  zoneId: ZoneId | null;
+}
+
+export interface ServicePackage {
+  id: string;
+  name: string;
+  tagline: string;
+  items: ServiceSelection[];
+}
+
+export interface Watchmaker {
+  id: string;
+  name: string;
+  title: string;
+}
+
+export interface Catalog {
+  version: string;
+  currency: string;
+  studioHours: StudioHours;
+  watchClasses: WatchClass[];
+  zones: WatchZone[];
+  services: ServiceDef[];
+  packages: ServicePackage[];
+  watchmakers: Watchmaker[];
+}
+
+export interface DemoSession {
+  id: string;
+  pairCode: string;
+  nextNumber: number;
+  revision: number;
+  createdAt: string;
+  expiresAt: string;
+}
+
+export interface Client {
+  id: string;
+  name: string;
+  phone: string;
+}
+
+export interface Watch {
+  id: string;
+  clientId: string;
+  brand: string;
+  model: string;
+  reference: string;
+  watchClass: WatchClassId;
+}
+
+export interface BookingItem {
+  id: string;
+  bookingId: string;
+  serviceId: string;
+  zoneId: ZoneId | null;
+  serviceName: string;
+  price: number;
+  minutes: number;
+}
+
+export interface IntakeMark {
+  id: string;
+  bookingId: string;
+  x: number;
+  y: number;
+  kind: IntakeMarkKind;
+  note: string;
+}
+
+export interface TimingReading {
+  id: string;
+  bookingId: string;
+  stage: TimingStage;
+  rateSpd: number;
+  amplitudeDeg: number;
+  beatErrorMs: number;
+  waterAtm: number;
+  measuredAt: string;
+}
+
+export interface Booking {
+  id: string;
+  number: string;
+  clientId: string;
+  watchId: string;
+  watchmakerId: string;
+  handoffMode: HandoffMode;
+  startsAt: string;
+  endsAt: string;
+  status: OrderStatus;
+  discountPct: number;
+  subtotal: number;
+  total: number;
+  notes: string;
+  createdAt: string;
+  deliveredAt: string | null;
+}
+
+export interface DataSnapshot {
+  mode: 'local' | 'cloud';
+  session: DemoSession;
+  clients: Client[];
+  watches: Watch[];
+  bookings: Booking[];
+  bookingItems: BookingItem[];
+  intakeMarks: IntakeMark[];
+  timingReadings: TimingReading[];
+}
+
+export interface OrderView extends Booking {
+  client: Client;
+  watch: Watch;
+  watchmaker: Watchmaker;
+  items: BookingItem[];
+  intakeMarks: IntakeMark[];
+  timingReadings: TimingReading[];
+  totalMinutes: number;
+}
+
+export interface TimeSlot {
+  watchmakerId: string;
+  availableWatchmakerIds: string[];
+  startsAt: string;
+  endsAt: string;
+}
+
+export interface CreateBookingInput {
+  watchClass: WatchClassId;
+  items: ServiceSelection[];
+  watchmakerId: string;
+  startsAt: string;
+  handoffMode: HandoffMode;
+  clientName: string;
+  clientPhone: string;
+  watchBrand: string;
+  watchModel: string;
+  watchReference: string;
+  notes?: string;
+}
+
+export interface UpdateOrderInput {
+  discountPct?: number;
+  notes?: string;
+  items?: ServiceSelection[];
+}
+
+export type DataSourceErrorCode =
+  | 'slot_taken'
+  | 'validation'
+  | 'not_found'
+  | 'offline';
+
+export class DataSourceError extends Error {
+  readonly code: DataSourceErrorCode;
+
+  constructor(code: DataSourceErrorCode, message: string) {
+    super(message);
+    this.name = 'DataSourceError';
+    this.code = code;
+  }
+}

@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+@theme {
+  /* Watchmaker's Bench palette */
+  --color-bg: #0B0C0E;
+  --color-surface: #131519;
+  --color-raised: #1B1E24;
+  --color-line: #282C34;
+  --color-text: #F2F0EB;
+  --color-muted: #8E95A0;
+  --color-brass: #D4AF6A;
+  --color-brass-soft: #D4AF6A24;
+  --color-ruby: #9E1B32;
+
+  /* Status tokens */
+  --color-status-received: #7FB2E5;
+  --color-status-diagnostics: #B39DDB;
+  --color-status-in-service: #D4AF6A;
+  --color-status-timing-test: #56CCF2;
+  --color-status-ready: #6FCF97;
+  --color-status-delivered: #8E95A0;
+  --color-status-cancelled: #FF7A70;
+
+  /* Typography */
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Radii */
+  --radius-control: 6px;
+  --radius-panel: 10px;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    overflow-x: hidden;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-brass);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

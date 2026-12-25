@@ -1,0 +1,202 @@
+{
+  "version": "1.0.0",
+  "currency": "USD",
+  "studioHours": {
+    "openHourUtc": 10,
+    "closeHourUtc": 19,
+    "lastStartHourUtc": 17
+  },
+  "watchClasses": [
+    {
+      "id": "dress",
+      "name": "Dress Mechanical",
+      "subtitle": "Three-hand manual or automatic",
+      "caseMm": 38,
+      "caliberFactor": 100
+    },
+    {
+      "id": "diver",
+      "name": "Diver / GMT",
+      "subtitle": "Screw-down crown, rotating bezel, 300m",
+      "caseMm": 42,
+      "caliberFactor": 120
+    },
+    {
+      "id": "chronograph",
+      "name": "Chronograph",
+      "subtitle": "Column-wheel or cam mechanical chronograph",
+      "caseMm": 41,
+      "caliberFactor": 145
+    }
+  ],
+  "zones": [
+    {
+      "id": "crystal",
+      "name": "Sapphire Crystal",
+      "layerOrder": 1,
+      "complexity": 100
+    },
+    {
+      "id": "bezel",
+      "name": "Bezel & Crown",
+      "layerOrder": 2,
+      "complexity": 110
+    },
+    {
+      "id": "dial",
+      "name": "Dial & Hands",
+      "layerOrder": 3,
+      "complexity": 125
+    },
+    {
+      "id": "movement",
+      "name": "Mechanical Movement",
+      "layerOrder": 4,
+      "complexity": 150
+    },
+    {
+      "id": "case_bracelet",
+      "name": "Case & Bracelet",
+      "layerOrder": 5,
+      "complexity": 105
+    }
+  ],
+  "services": [
+    {
+      "id": "overhaul",
+      "name": "Full Mechanical Overhaul",
+      "shortDescription": "Complete disassembly, ultrasonic wash, Moebius lubrication & 5-position regulation.",
+      "scope": "zone",
+      "zones": ["movement"],
+      "basePrice": 280,
+      "baseMinutes": 160,
+      "minPrice": 350
+    },
+    {
+      "id": "regulation",
+      "name": "Timing Regulation & Demagnetization",
+      "shortDescription": "Demagnetization, beat-error correction & precision rate adjustment.",
+      "scope": "zone",
+      "zones": ["movement"],
+      "basePrice": 60,
+      "baseMinutes": 35,
+      "minPrice": 95
+    },
+    {
+      "id": "crystal_replace",
+      "name": "Sapphire Crystal Replacement",
+      "shortDescription": "Anti-reflective sapphire glass replacement with fresh crystal gasket.",
+      "scope": "zone",
+      "zones": ["crystal"],
+      "basePrice": 180,
+      "baseMinutes": 60,
+      "minPrice": 180
+    },
+    {
+      "id": "bezel_service",
+      "name": "Bezel & Crown Service",
+      "shortDescription": "Click-spring alignment, crown tube inspection & tactile torque calibration.",
+      "scope": "zone",
+      "zones": ["bezel"],
+      "basePrice": 120,
+      "baseMinutes": 50,
+      "minPrice": 120
+    },
+    {
+      "id": "dial_restore",
+      "name": "Dial Cleaning & Lume Relume",
+      "shortDescription": "Dust removal, hand realignment & Swiss Super-LumiNova reapplication.",
+      "scope": "zone",
+      "zones": ["dial"],
+      "basePrice": 140,
+      "baseMinutes": 80,
+      "minPrice": 150
+    },
+    {
+      "id": "case_polish",
+      "name": "Case & Bracelet Refinishing",
+      "shortDescription": "Factory satin brushing & mirror chamfer restoration preserving sharp edges.",
+      "scope": "zone",
+      "zones": ["case_bracelet"],
+      "basePrice": 160,
+      "baseMinutes": 90,
+      "minPrice": 150
+    },
+    {
+      "id": "pressure_test",
+      "name": "Gaskets & 10 ATM Pressure Test",
+      "shortDescription": "Full Viton gasket kit replacement with dry & wet pressure certification.",
+      "scope": "watch",
+      "zones": [],
+      "basePrice": 85,
+      "baseMinutes": 40,
+      "minPrice": 85
+    },
+    {
+      "id": "ultrasonic",
+      "name": "Ultrasonic Case & Bracelet Wash",
+      "shortDescription": "Deep ultrasonic bath for bracelet links, clasp & case exterior.",
+      "scope": "watch",
+      "zones": [],
+      "basePrice": 65,
+      "baseMinutes": 30,
+      "minPrice": 65
+    }
+  ],
+  "packages": [
+    {
+      "id": "refresh",
+      "name": "Precision Refresh",
+      "tagline": "Restore accuracy, seals & daily brilliance without a full teardown.",
+      "items": [
+        { "serviceId": "regulation", "zoneId": "movement" },
+        { "serviceId": "pressure_test", "zoneId": null },
+        { "serviceId": "ultrasonic", "zoneId": null }
+      ]
+    },
+    {
+      "id": "full_overhaul",
+      "name": "Full Mechanical Overhaul",
+      "tagline": "Complete movement service recommended every 5 years.",
+      "items": [
+        { "serviceId": "overhaul", "zoneId": "movement" },
+        { "serviceId": "pressure_test", "zoneId": null },
+        { "serviceId": "ultrasonic", "zoneId": null }
+      ]
+    },
+    {
+      "id": "restoration",
+      "name": "Collector's Restoration",
+      "tagline": "Full mechanical & cosmetic revival back to factory tolerance.",
+      "items": [
+        { "serviceId": "overhaul", "zoneId": "movement" },
+        { "serviceId": "crystal_replace", "zoneId": "crystal" },
+        { "serviceId": "case_polish", "zoneId": "case_bracelet" },
+        { "serviceId": "dial_restore", "zoneId": "dial" },
+        { "serviceId": "pressure_test", "zoneId": null }
+      ]
+    }
+  ],
+  "watchmakers": [
+    {
+      "id": "henrik",
+      "name": "Henrik Lindholm",
+      "title": "Master Watchmaker · Chronographs"
+    },
+    {
+      "id": "claire",
+      "name": "Claire Beaumont",
+      "title": "Senior Horologist · Vintage & Dress"
+    },
+    {
+      "id": "kenji",
+      "name": "Kenji Takahashi",
+      "title": "Movement Specialist · Regulation"
+    },
+    {
+      "id": "marco",
+      "name": "Marco Bellini",
+      "title": "Case & Refinishing Artisan"
+    }
+  ]
+}

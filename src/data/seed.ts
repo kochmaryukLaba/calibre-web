@@ -1,0 +1,493 @@
+import { calculateQuote } from '../domain/price.ts';
+import { computeEndsAt } from '../domain/schedule.ts';
+import type {
+  Booking,
+  BookingItem,
+  Catalog,
+  Client,
+  DataSnapshot,
+  HandoffMode,
+  IntakeMark,
+  IntakeMarkKind,
+  OrderStatus,
+  ServiceSelection,
+  TimingReading,
+  Watch,
+  WatchClassId,
+} from '../domain/types.ts';
+
+const MS_PER_DAY = 86_400_000;
+const PAIR_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
+
+export function generatePairCode(): string {
+  const bytes = new Uint8Array(8);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  let code = '';
+  for (const byte of bytes) {
+    code += PAIR_CODE_ALPHABET[byte % PAIR_CODE_ALPHABET.length];
+  }
+  return code;
+}
+
+interface SeedSpec {
+  id: string;
+  number: string;
+  clientId: string;
+  clientName: string;
+  clientPhone: string;
+  watchId: string;
+  brand: string;
+  model: string;
+  reference: string;
+  watchClass: WatchClassId;
+  watchmakerId: string;
+  handoffMode: HandoffMode;
+  /** Offset in whole days relative to today 00:00 UTC */
+  dayOffset: number;
+  startHourUtc: number;
+  status: OrderStatus;
+  discountPct: number;
+  notes: string;
+  items: ServiceSelection[];
+  deliveredDayOffset?: number;
+  marks?: Array<{ x: number; y: number; kind: IntakeMarkKind; note: string }>;
+  timing?: Array<{
+    stage: 'before' | 'after';
+    rateSpd: number;
+    amplitudeDeg: number;
+    beatErrorMs: number;
+    waterAtm: number;
+  }>;
+}
+
+const SEED_SPECS: readonly SeedSpec[] = [
+  // Active orders (today & upcoming days — non-overlapping per watchmaker)
+  {
+    id: 'bk-1035',
+    number: 'CS-1035',
+    clientId: 'cl-1',
+    clientName: 'Arthur Pendelton',
+    clientPhone: '+1 (415) 555-0142',
+    watchId: 'wt-1',
+    brand: 'Omega',
+    model: 'Speedmaster Professional',
+    reference: '310.30.42.50.01.001',
+    watchClass: 'chronograph',
+    watchmakerId: 'henrik',
+    handoffMode: 'studio',
+    dayOffset: 0,
+    startHourUtc: 10,
+    status: 'in_service',
+    discountPct: 0,
+    notes: 'Chronograph reset slightly off-center; client prefers original unpolished bevels.',
+    items: [
+      { serviceId: 'overhaul', zoneId: 'movement' },
+      { serviceId: 'pressure_test', zoneId: null },
+      { serviceId: 'ultrasonic', zoneId: null },
+    ],
+    marks: [
+      { x: 0.24, y: 0.31, kind: 'scratch', note: 'Hairline mark near 11 o-clock crystal edge' },
+      { x: 0.38, y: 0.62, kind: 'dent', note: 'Light ding on lower right lug' },
+    ],
+    timing: [
+      { stage: 'before', rateSpd: -18.4, amplitudeDeg: 232, beatErrorMs: 1.8, waterAtm: 5 },
+    ],
+  },
+  {
+    id: 'bk-1036',
+    number: 'CS-1036',
+    clientId: 'cl-2',
+    clientName: 'Elena Rostova',
+    clientPhone: '+1 (212) 555-0188',
+    watchId: 'wt-2',
+    brand: 'Jaeger-LeCoultre',
+    model: 'Master Ultra Thin',
+    reference: 'Q1368430',
+    watchClass: 'dress',
+    watchmakerId: 'claire',
+    handoffMode: 'courier',
+    dayOffset: 0,
+    startHourUtc: 11,
+    status: 'timing_test',
+    discountPct: 10,
+    notes: 'Running 5-position chronometer stability check overnight.',
+    items: [
+      { serviceId: 'overhaul', zoneId: 'movement' },
+      { serviceId: 'dial_restore', zoneId: 'dial' },
+    ],
+    timing: [
+      { stage: 'before', rateSpd: -11.2, amplitudeDeg: 248, beatErrorMs: 1.1, waterAtm: 3 },
+      { stage: 'after', rateSpd: 0.6, amplitudeDeg: 296, beatErrorMs: 0.1, waterAtm: 5 },
+    ],
+  },
+  {
+    id: 'bk-1037',
+    number: 'CS-1037',
+    clientId: 'cl-3',
+    clientName: 'Marcus Vance',
+    clientPhone: '+1 (312) 555-0194',
+    watchId: 'wt-3',
+    brand: 'Tudor',
+    model: 'Black Bay 58',
+    reference: 'M79030N-0001',
+    watchClass: 'diver',
+    watchmakerId: 'kenji',
+    handoffMode: 'studio',
+    dayOffset: 1,
+    startHourUtc: 10,
+    status: 'diagnostics',
+    discountPct: 0,
+    notes: 'Bezel action feels gritty after saltwater dive; inspect click spring.',
+    items: [
+      { serviceId: 'bezel_service', zoneId: 'bezel' },
+      { serviceId: 'pressure_test', zoneId: null },
+      { serviceId: 'ultrasonic', zoneId: null },
+    ],
+    marks: [
+      { x: 0.31, y: 0.22, kind: 'scratch', note: 'Bezel insert scuff at 12 pip' },
+    ],
+  },
+  {
+    id: 'bk-1038',
+    number: 'CS-1038',
+    clientId: 'cl-4',
+    clientName: 'Nadia Al-Mansoor',
+    clientPhone: '+1 (646) 555-0123',
+    watchId: 'wt-4',
+    brand: 'Grand Seiko',
+    model: 'Heritage Snowflake',
+    reference: 'SBGA211',
+    watchClass: 'dress',
+    watchmakerId: 'marco',
+    handoffMode: 'studio',
+    dayOffset: 1,
+    startHourUtc: 13,
+    status: 'received',
+    discountPct: 0,
+    notes: 'Light Zaratsu touch-up on bezel and bracelet clasp.',
+    items: [
+      { serviceId: 'case_polish', zoneId: 'case_bracelet' },
+      { serviceId: 'ultrasonic', zoneId: null },
+    ],
+  },
+  {
+    id: 'bk-1039',
+    number: 'CS-1039',
+    clientId: 'cl-5',
+    clientName: 'David Chen',
+    clientPhone: '+1 (206) 555-0177',
+    watchId: 'wt-5',
+    brand: 'Rolex',
+    model: 'Submariner Date',
+    reference: '126610LN',
+    watchClass: 'diver',
+    watchmakerId: 'kenji',
+    handoffMode: 'studio',
+    dayOffset: 2,
+    startHourUtc: 11,
+    status: 'ready',
+    discountPct: 0,
+    notes: 'Passed 10 ATM wet/dry test. Ready for client pickup.',
+    items: [
+      { serviceId: 'regulation', zoneId: 'movement' },
+      { serviceId: 'pressure_test', zoneId: null },
+      { serviceId: 'ultrasonic', zoneId: null },
+    ],
+    timing: [
+      { stage: 'before', rateSpd: 9.4, amplitudeDeg: 262, beatErrorMs: 0.7, waterAtm: 10 },
+      { stage: 'after', rateSpd: 0.4, amplitudeDeg: 301, beatErrorMs: 0.1, waterAtm: 10 },
+    ],
+  },
+  {
+    id: 'bk-1040',
+    number: 'CS-1040',
+    clientId: 'cl-6',
+    clientName: 'Sofia Lindqvist',
+    clientPhone: '+1 (617) 555-0156',
+    watchId: 'wt-6',
+    brand: 'Zenith',
+    model: 'Chronomaster Original',
+    reference: '03.3200.3600',
+    watchClass: 'chronograph',
+    watchmakerId: 'henrik',
+    handoffMode: 'courier',
+    dayOffset: 3,
+    startHourUtc: 10,
+    status: 'received',
+    discountPct: 5,
+    notes: 'Insured courier scheduled; client requested sapphire crystal swap.',
+    items: [
+      { serviceId: 'crystal_replace', zoneId: 'crystal' },
+      { serviceId: 'regulation', zoneId: 'movement' },
+    ],
+  },
+
+  // Delivered orders within last 30 days (drives Overview KPIs & daily chart)
+  {
+    id: 'bk-1030',
+    number: 'CS-1030',
+    clientId: 'cl-1',
+    clientName: 'Arthur Pendelton',
+    clientPhone: '+1 (415) 555-0142',
+    watchId: 'wt-7',
+    brand: 'Cartier',
+    model: 'Tank Louis',
+    reference: 'WGTA0011',
+    watchClass: 'dress',
+    watchmakerId: 'claire',
+    handoffMode: 'studio',
+    dayOffset: -22,
+    startHourUtc: 10,
+    status: 'delivered',
+    deliveredDayOffset: -20,
+    discountPct: 0,
+    notes: 'Delivered in velvet travel pouch.',
+    items: [
+      { serviceId: 'overhaul', zoneId: 'movement' },
+      { serviceId: 'pressure_test', zoneId: null },
+      { serviceId: 'ultrasonic', zoneId: null },
+    ],
+  },
+  {
+    id: 'bk-1031',
+    number: 'CS-1031',
+    clientId: 'cl-7',
+    clientName: 'Lucas Meyer',
+    clientPhone: '+1 (305) 555-0131',
+    watchId: 'wt-8',
+    brand: 'Blancpain',
+    model: 'Fifty Fathoms Automatique',
+    reference: '5015-1130-52A',
+    watchClass: 'diver',
+    watchmakerId: 'henrik',
+    handoffMode: 'studio',
+    dayOffset: -15,
+    startHourUtc: 10,
+    status: 'delivered',
+    deliveredDayOffset: -13,
+    discountPct: 10,
+    notes: 'Full collector restoration completed.',
+    items: [
+      { serviceId: 'overhaul', zoneId: 'movement' },
+      { serviceId: 'crystal_replace', zoneId: 'crystal' },
+      { serviceId: 'case_polish', zoneId: 'case_bracelet' },
+      { serviceId: 'dial_restore', zoneId: 'dial' },
+      { serviceId: 'pressure_test', zoneId: null },
+    ],
+  },
+  {
+    id: 'bk-1032',
+    number: 'CS-1032',
+    clientId: 'cl-8',
+    clientName: 'Hannah Brooks',
+    clientPhone: '+1 (512) 555-0165',
+    watchId: 'wt-9',
+    brand: 'IWC',
+    model: 'Portugieser Chronograph',
+    reference: 'IW371605',
+    watchClass: 'chronograph',
+    watchmakerId: 'marco',
+    handoffMode: 'courier',
+    dayOffset: -8,
+    startHourUtc: 11,
+    status: 'delivered',
+    deliveredDayOffset: -6,
+    discountPct: 0,
+    notes: 'Returned via insured express courier.',
+    items: [
+      { serviceId: 'overhaul', zoneId: 'movement' },
+      { serviceId: 'pressure_test', zoneId: null },
+      { serviceId: 'ultrasonic', zoneId: null },
+    ],
+  },
+  {
+    id: 'bk-1033',
+    number: 'CS-1033',
+    clientId: 'cl-2',
+    clientName: 'Elena Rostova',
+    clientPhone: '+1 (212) 555-0188',
+    watchId: 'wt-10',
+    brand: 'Longines',
+    model: 'Heritage Classic Sector',
+    reference: 'L2.828.4.73.0',
+    watchClass: 'dress',
+    watchmakerId: 'kenji',
+    handoffMode: 'studio',
+    dayOffset: -3,
+    startHourUtc: 12,
+    status: 'delivered',
+    deliveredDayOffset: -2,
+    discountPct: 0,
+    notes: 'Demagnetized and regulated to +0.8 s/day.',
+    items: [
+      { serviceId: 'regulation', zoneId: 'movement' },
+      { serviceId: 'pressure_test', zoneId: null },
+      { serviceId: 'ultrasonic', zoneId: null },
+    ],
+  },
+
+  // Cancelled order (hidden behind filter toggle in Workshop)
+  {
+    id: 'bk-1034',
+    number: 'CS-1034',
+    clientId: 'cl-3',
+    clientName: 'Marcus Vance',
+    clientPhone: '+1 (312) 555-0194',
+    watchId: 'wt-3',
+    brand: 'Tudor',
+    model: 'Black Bay 58',
+    reference: 'M79030N-0001',
+    watchClass: 'diver',
+    watchmakerId: 'marco',
+    handoffMode: 'studio',
+    dayOffset: -5,
+    startHourUtc: 14,
+    status: 'cancelled',
+    discountPct: 0,
+    notes: 'Rescheduled by client.',
+    items: [{ serviceId: 'ultrasonic', zoneId: null }],
+  },
+];
+
+export function createDemoSnapshot(
+  catalog: Catalog,
+  nowIso = new Date().toISOString(),
+): DataSnapshot {
+  const nowDate = new Date(nowIso);
+  const todayUtcStart = Date.UTC(
+    nowDate.getUTCFullYear(),
+    nowDate.getUTCMonth(),
+    nowDate.getUTCDate(),
+  );
+
+  const clientMap = new Map<string, Client>();
+  const watchMap = new Map<string, Watch>();
+  const bookings: Booking[] = [];
+  const bookingItems: BookingItem[] = [];
+  const intakeMarks: IntakeMark[] = [];
+  const timingReadings: TimingReading[] = [];
+
+  for (const spec of SEED_SPECS) {
+    if (!clientMap.has(spec.clientId)) {
+      clientMap.set(spec.clientId, {
+        id: spec.clientId,
+        name: spec.clientName,
+        phone: spec.clientPhone,
+      });
+    }
+
+    if (!watchMap.has(spec.watchId)) {
+      watchMap.set(spec.watchId, {
+        id: spec.watchId,
+        clientId: spec.clientId,
+        brand: spec.brand,
+        model: spec.model,
+        reference: spec.reference,
+        watchClass: spec.watchClass,
+      });
+    }
+
+    const quote = calculateQuote(
+      catalog,
+      spec.watchClass,
+      spec.items,
+      spec.discountPct,
+    );
+
+    const startsAt = new Date(
+      todayUtcStart + spec.dayOffset * MS_PER_DAY + spec.startHourUtc * 3_600_000,
+    ).toISOString();
+    const endsAt = computeEndsAt(startsAt, quote.totalMinutes, catalog.studioHours);
+
+    const createdAt = new Date(
+      todayUtcStart + (spec.dayOffset - 1) * MS_PER_DAY + 11 * 3_600_000,
+    ).toISOString();
+
+    const deliveredAt =
+      spec.status === 'delivered' && spec.deliveredDayOffset !== undefined
+        ? new Date(
+            todayUtcStart + spec.deliveredDayOffset * MS_PER_DAY + 16 * 3_600_000,
+          ).toISOString()
+        : null;
+
+    bookings.push({
+      id: spec.id,
+      number: spec.number,
+      clientId: spec.clientId,
+      watchId: spec.watchId,
+      watchmakerId: spec.watchmakerId,
+      handoffMode: spec.handoffMode,
+      startsAt,
+      endsAt,
+      status: spec.status,
+      discountPct: spec.discountPct,
+      subtotal: quote.subtotal,
+      total: quote.total,
+      notes: spec.notes,
+      createdAt,
+      deliveredAt,
+    });
+
+    quote.items.forEach((item, index) => {
+      bookingItems.push({
+        id: `${spec.id}-item-${index + 1}`,
+        bookingId: spec.id,
+        serviceId: item.serviceId,
+        zoneId: item.zoneId,
+        serviceName: item.serviceName,
+        price: item.price,
+        minutes: item.minutes,
+      });
+    });
+
+    spec.marks?.forEach((mark, index) => {
+      intakeMarks.push({
+        id: `${spec.id}-mark-${index + 1}`,
+        bookingId: spec.id,
+        x: mark.x,
+        y: mark.y,
+        kind: mark.kind,
+        note: mark.note,
+      });
+    });
+
+    spec.timing?.forEach((reading, index) => {
+      timingReadings.push({
+        id: `${spec.id}-timing-${index + 1}`,
+        bookingId: spec.id,
+        stage: reading.stage,
+        rateSpd: reading.rateSpd,
+        amplitudeDeg: reading.amplitudeDeg,
+        beatErrorMs: reading.beatErrorMs,
+        waterAtm: reading.waterAtm,
+        measuredAt: new Date(
+          Date.parse(startsAt) + (reading.stage === 'before' ? 1_800_000 : 7_200_000),
+        ).toISOString(),
+      });
+    });
+  }
+
+  return {
+    mode: 'local',
+    session: {
+      id: `local-${generatePairCode().toLowerCase()}`,
+      pairCode: generatePairCode(),
+      nextNumber: 1041,
+      revision: 1,
+      createdAt: nowIso,
+      expiresAt: new Date(Date.parse(nowIso) + MS_PER_DAY).toISOString(),
+    },
+    clients: Array.from(clientMap.values()),
+    watches: Array.from(watchMap.values()),
+    bookings,
+    bookingItems,
+    intakeMarks,
+    timingReadings,
+  };
+}
