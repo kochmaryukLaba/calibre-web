@@ -53,63 +53,34 @@ export function Header() {
     await resetDemo();
   };
 
-  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `px-2.5 py-1.5 text-xs font-medium rounded-[6px] transition-colors whitespace-nowrap ${
+  const workshopTabClass = ({ isActive }: { isActive: boolean }) =>
+    `flex h-11 items-center border-b-2 text-sm transition-colors ${
       isActive
-        ? 'text-brass bg-brass-soft'
-        : 'text-muted hover:text-text hover:bg-raised/60'
+        ? 'border-brass text-text font-medium'
+        : 'border-transparent text-muted hover:text-text'
     }`;
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-line bg-surface">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:px-6">
-          {/* Left: Brand + Desktop sub-navigation */}
-          <div className="flex items-center gap-4 sm:gap-6 min-w-0">
-            <Link
-              to="/"
-              className="flex items-center gap-1.5 sm:gap-2 text-text hover:text-brass transition-colors shrink-0"
-            >
-              <span
-                className="inline-block h-2 w-2 rounded-full bg-ruby shrink-0"
-                aria-hidden="true"
-              />
-              <span className="font-display text-lg font-semibold tracking-[0.1em] sm:text-xl sm:tracking-[0.14em]">
-                CALIBRE
-              </span>
-            </Link>
-
-            <nav
-              aria-label="Primary navigation"
-              className="hidden md:flex items-center gap-1"
-            >
-              {isWorkshop ? (
-                <>
-                  <NavLink to="/workshop" end className={navLinkClass}>
-                    Orders
-                  </NavLink>
-                  <NavLink to="/workshop/overview" className={navLinkClass}>
-                    Overview
-                  </NavLink>
-                  <NavLink to="/workshop/clients" className={navLinkClass}>
-                    Clients
-                  </NavLink>
-                </>
-              ) : (
-                <>
-                  <NavLink to="/" end className={navLinkClass}>
-                    Studio
-                  </NavLink>
-                  <NavLink to="/book" className={navLinkClass}>
-                    Book Service
-                  </NavLink>
-                </>
-              )}
-            </nav>
-          </div>
+      <header className="sticky top-0 z-40 border-b border-line bg-surface/95 backdrop-blur-xs">
+        <div className="mx-auto flex h-14 max-w-[1320px] items-center justify-between gap-2 px-3 sm:px-8">
+          {/* Left: Minimal brand mark */}
+          <Link
+            to="/"
+            className="flex items-center gap-1.5 text-text hover:text-brass transition-colors shrink-0"
+            aria-label="Calibre Studio, home"
+          >
+            <span className="font-display text-lg font-semibold tracking-[0.12em] sm:text-xl sm:tracking-[0.16em]">
+              CALIBRE
+            </span>
+            <span
+              className="inline-block h-1.5 w-1.5 rounded-full bg-ruby shrink-0"
+              aria-hidden="true"
+            />
+          </Link>
 
           {/* Right: Role switch + Demo menu */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <div
               role="group"
               aria-label="Workspace role"
@@ -119,7 +90,7 @@ export function Header() {
                 type="button"
                 aria-pressed={!isWorkshop}
                 onClick={() => navigate('/')}
-                className={`rounded-[4px] px-2 py-1 sm:px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`rounded-[4px] px-2 py-1 sm:px-3 text-xs font-medium transition-colors cursor-pointer ${
                   !isWorkshop
                     ? 'bg-brass text-bg'
                     : 'text-muted hover:text-text'
@@ -131,7 +102,7 @@ export function Header() {
                 type="button"
                 aria-pressed={isWorkshop}
                 onClick={() => navigate('/workshop')}
-                className={`rounded-[4px] px-2 py-1 sm:px-2.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`rounded-[4px] px-2 py-1 sm:px-3 text-xs font-medium transition-colors cursor-pointer ${
                   isWorkshop
                     ? 'bg-brass text-bg'
                     : 'text-muted hover:text-text'
@@ -157,7 +128,10 @@ export function Header() {
                   aria-hidden="true"
                 />
                 <span>Demo</span>
-                <ChevronDown className="h-3.5 w-3.5 text-muted" aria-hidden="true" />
+                <ChevronDown
+                  className="h-3.5 w-3.5 text-muted"
+                  aria-hidden="true"
+                />
               </Button>
 
               {menuOpen && (
@@ -170,7 +144,10 @@ export function Header() {
                       Session Status
                     </span>
                     <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-line bg-raised px-2 py-0.5 font-mono text-[11px] text-text">
-                      <Radio className="h-3 w-3 text-brass" aria-hidden="true" />
+                      <Radio
+                        className="h-3 w-3 text-brass"
+                        aria-hidden="true"
+                      />
                       {isCloud ? 'Cloud' : 'Local demo'}
                     </span>
                   </div>
@@ -228,34 +205,23 @@ export function Header() {
           </div>
         </div>
 
-        {/* Mobile sub-navigation bar (<= md) */}
-        <nav
-          aria-label="Section navigation"
-          className="flex md:hidden items-center gap-1 border-t border-line/70 px-4 py-1.5 overflow-x-auto"
-        >
-          {isWorkshop ? (
-            <>
-              <NavLink to="/workshop" end className={navLinkClass}>
-                Orders
-              </NavLink>
-              <NavLink to="/workshop/overview" className={navLinkClass}>
-                Overview
-              </NavLink>
-              <NavLink to="/workshop/clients" className={navLinkClass}>
-                Clients
-              </NavLink>
-            </>
-          ) : (
-            <>
-              <NavLink to="/" end className={navLinkClass}>
-                Studio
-              </NavLink>
-              <NavLink to="/book" className={navLinkClass}>
-                Book Service
-              </NavLink>
-            </>
-          )}
-        </nav>
+        {/* Workshop sub-navigation bar (only in Workshop role) */}
+        {isWorkshop && (
+          <nav
+            aria-label="Workshop sections"
+            className="mx-auto flex max-w-[1320px] gap-6 border-t border-line/70 px-4 sm:px-8"
+          >
+            <NavLink to="/workshop" end className={workshopTabClass}>
+              Orders
+            </NavLink>
+            <NavLink to="/workshop/overview" className={workshopTabClass}>
+              Overview
+            </NavLink>
+            <NavLink to="/workshop/clients" className={workshopTabClass}>
+              Clients
+            </NavLink>
+          </nav>
+        )}
       </header>
 
       <ConfirmDialog
