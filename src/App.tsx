@@ -1,37 +1,67 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { DataProvider } from './data/DataContext.tsx';
 import { AppLayout } from './components/layout/AppLayout.tsx';
 import { HomePage } from './pages/HomePage.tsx';
-import { BookPage } from './pages/BookPage.tsx';
-import { BookingConfirmedPage } from './pages/BookingConfirmedPage.tsx';
-import { WorkshopOrdersPage } from './pages/WorkshopOrdersPage.tsx';
-import { WorkshopOverviewPage } from './pages/WorkshopOverviewPage.tsx';
-import { WorkshopClientsPage } from './pages/WorkshopClientsPage.tsx';
+
+const BookPage = lazy(() =>
+  import('./pages/BookPage.tsx').then((m) => ({ default: m.BookPage })),
+);
+const BookingConfirmedPage = lazy(() =>
+  import('./pages/BookingConfirmedPage.tsx').then((m) => ({
+    default: m.BookingConfirmedPage,
+  })),
+);
+const WorkshopOrdersPage = lazy(() =>
+  import('./pages/WorkshopOrdersPage.tsx').then((m) => ({
+    default: m.WorkshopOrdersPage,
+  })),
+);
+const WorkshopOverviewPage = lazy(() =>
+  import('./pages/WorkshopOverviewPage.tsx').then((m) => ({
+    default: m.WorkshopOverviewPage,
+  })),
+);
+const WorkshopClientsPage = lazy(() =>
+  import('./pages/WorkshopClientsPage.tsx').then((m) => ({
+    default: m.WorkshopClientsPage,
+  })),
+);
+
+function RouteFallback() {
+  return (
+    <div className="py-16 text-center font-mono text-xs text-muted">
+      Loading studio view…
+    </div>
+  );
+}
 
 export function App() {
   return (
     <DataProvider>
       <BrowserRouter>
-        <Routes>
-          <Route element={<AppLayout />}>
-            <Route path="/" element={<HomePage />} />
-            <Route path="/book" element={<BookPage />} />
-            <Route
-              path="/book/confirmed/:id"
-              element={<BookingConfirmedPage />}
-            />
-            <Route path="/workshop" element={<WorkshopOrdersPage />} />
-            <Route
-              path="/workshop/overview"
-              element={<WorkshopOverviewPage />}
-            />
-            <Route
-              path="/workshop/clients"
-              element={<WorkshopClientsPage />}
-            />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
+        <Suspense fallback={<RouteFallback />}>
+          <Routes>
+            <Route element={<AppLayout />}>
+              <Route path="/" element={<HomePage />} />
+              <Route path="/book" element={<BookPage />} />
+              <Route
+                path="/book/confirmed/:id"
+                element={<BookingConfirmedPage />}
+              />
+              <Route path="/workshop" element={<WorkshopOrdersPage />} />
+              <Route
+                path="/workshop/overview"
+                element={<WorkshopOverviewPage />}
+              />
+              <Route
+                path="/workshop/clients"
+                element={<WorkshopClientsPage />}
+              />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </Suspense>
       </BrowserRouter>
     </DataProvider>
   );
