@@ -4,6 +4,7 @@
   --stage-h: calc(100svh - var(--header-h));
   position: relative;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 @media (min-width: 768px) {
@@ -22,18 +23,88 @@
   min-height: 520px;
   overflow: hidden;
   background: radial-gradient(
-    54% 52% at 52% 46%,
-    rgba(42, 34, 22, 0.42) 0%,
-    rgba(16, 18, 23, 0.24) 54%,
-    var(--color-bg) 88%
+    62% 74% at var(--glow-x, 50%) 46%,
+    #23262d 0%,
+    #15181d 46%,
+    var(--color-bg) 100%
   );
   touch-action: pan-y;
+  container-type: size;
+}
+
+@media (min-width: 1024px) {
+  .home-stage-viewport {
+    --glow-x: 66%;
+  }
+}
+
+.home-edition-row {
+  display: flex;
+  gap: 0.375rem;
+  margin-inline: -1rem;
+  padding-inline: 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+}
+
+@media (min-width: 640px) {
+  .home-edition-row {
+    flex-wrap: wrap;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
 }
 
 .home-stage-canvas {
   display: block;
   width: 100%;
   height: 100%;
+  opacity: 0;
+}
+
+[data-ready='true'] > .home-stage-canvas {
+  opacity: 1;
+  transition: opacity 420ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-ready='true'] > .home-stage-canvas {
+    transition: none;
+  }
+}
+
+/* Sized with the same maths as the camera, so the live watch lands on top of it */
+.home-stage-poster img {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  width: min(100cqw, 75.6cqh);
+  max-width: none;
+  aspect-ratio: 1000 / 1900;
+  transform: translate(-50%, -45%);
+  pointer-events: none;
+}
+
+@media (min-width: 1024px) {
+  .home-stage-poster img {
+    top: 50%;
+    left: 70%;
+    width: min(100cqh, 63.3cqw);
+    aspect-ratio: 1;
+    transform: translate(-50%, -50%);
+  }
+}
+
+@media (min-width: 1280px) {
+  .home-stage-poster img {
+    left: 65.5%;
+  }
+}
+
+[data-ready='true'] > .home-stage-poster {
+  visibility: hidden;
+  transition: visibility 0s 420ms;
 }
 
 .home-stage-flow {

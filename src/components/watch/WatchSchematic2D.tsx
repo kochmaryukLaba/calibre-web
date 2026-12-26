@@ -62,7 +62,7 @@ export function WatchSchematic2D({
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-[12px] ${
+      className={`relative w-full rounded-[12px] ${
         borderless
           ? 'bg-transparent'
           : 'border border-white/[0.07] bg-bg/80'

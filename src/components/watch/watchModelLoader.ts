@@ -7,6 +7,16 @@ import {
   type WatchEditionId,
   type WatchEditionSpec,
 } from './watchEditions.ts';
+import {
+  captureSceneBehind,
+  createSapphireMaterial,
+  createWatchUniforms,
+  finishMaterial,
+} from './watchShaders.ts';
+
+// Decode geometry off the main thread
+// eslint-disable-next-line react-hooks/rules-of-hooks -- not a React hook
+MeshoptDecoder.useWorkers(2);
 
 export interface WatchRig {
   root: THREE.Group;
@@ -60,16 +70,10 @@ const EXPLODED_Z: Record<ZoneId, number> = {
 const glbCache = new Map<WatchClassId, Promise<THREE.Group>>();
 const envCache = new WeakMap<THREE.WebGLRenderer, THREE.Texture>();
 
-interface SharedTextures {
-  brushed: THREE.CanvasTexture;
-  radial: THREE.CanvasTexture;
-  geneva: THREE.CanvasTexture;
-  perlage: THREE.CanvasTexture;
-  leather: THREE.CanvasTexture;
-  scratch: THREE.CanvasTexture;
-}
-
-let sharedTexturesCache: SharedTextures | null = null;
+type SharedTextureName = 'brushed' | 'geneva' | 'perlage' | 'leather';
+const sharedTextures: Partial<Record<SharedTextureName, THREE.CanvasTexture>> =
+  {};
+const uploaded = new WeakMap<THREE.WebGLRenderer, WeakSet<THREE.Texture>>();
 const dialTextureCache = new Map<WatchEditionId, THREE.CanvasTexture>();
 const bezelTextureCache = new Map<WatchEditionId, THREE.CanvasTexture | null>();
 
@@ -92,36 +96,33 @@ function loadRawWatchGlb(watchClass: WatchClassId): Promise<THREE.Group> {
   return promise;
 }
 
-function createSoftboxGradientTexture(
-  peakRgb: [number, number, number],
-): THREE.CanvasTexture {
+/** A diffuser panel: even in the middle, soft on the edges, like a real light tent. */
+function createSoftboxTexture(): THREE.CanvasTexture {
   const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-
-  const cx = size / 2;
-  const g = ctx.createRadialGradient(cx, cx, size * 0.06, cx, cx, size * 0.5);
-  const [r, gr, b] = peakRgb;
-  g.addColorStop(0, `rgba(${r}, ${gr}, ${b}, 1)`);
-  g.addColorStop(0.55, `rgba(${r}, ${gr}, ${b}, 0.72)`);
-  g.addColorStop(0.85, `rgba(${r}, ${gr}, ${b}, 0.22)`);
-  g.addColorStop(1, `rgba(${r}, ${gr}, ${b}, 0)`);
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, size, size);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const img = ctx.createImageData(size, size);
+  const edge = (t: number) => {
+    const d = Math.min(1, Math.min(t, 1 - t) / 0.16);
+    return d * d * (3 - 2 * d);
+  };
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const v = edge(x / (size - 1)) * edge(y / (size - 1));
+      const p = (y * size + x) * 4;
+      img.data[p] = img.data[p + 1] = img.data[p + 2] = Math.round(v * 255);
+      img.data[p + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return new THREE.CanvasTexture(canvas);
 }
 
 /**
- * Balanced Swiss horology macro-photography studio environment.
- * Uses feathered softbox diffusers + deep obsidian negative-fill flags so 904L steel
- * shows liquid-metal contrast and crisp bevel highlights with ZERO blown-out white clipping.
+ * Product-photography light tent: hard-edged panels with black gaps between them.
+ * The gaps matter as much as the light, they are what makes steel read as steel.
  */
 export function createLuxuryStudioEnvironment(
   renderer: THREE.WebGLRenderer,
@@ -130,88 +131,85 @@ export function createLuxuryStudioEnvironment(
   if (existing) return existing;
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  pmrem.compileEquirectangularShader();
-
   const envScene = new THREE.Scene();
-  envScene.background = new THREE.Color('#030406');
+  envScene.background = new THREE.Color('#07090c');
+  const panelTex = createSoftboxTexture();
 
-  const tempTextures: THREE.Texture[] = [];
-
-  const addSoftbox = (
+  const addPanel = (
     w: number,
     h: number,
     pos: [number, number, number],
-    rgb: [number, number, number],
+    color: string,
     intensity: number,
   ) => {
-    const tex = createSoftboxGradientTexture(rgb);
-    tempTextures.push(tex);
     const mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
       new THREE.MeshBasicMaterial({
-        map: tex,
-        color: new THREE.Color(intensity, intensity, intensity),
+        map: panelTex,
+        color: new THREE.Color(color).multiplyScalar(intensity),
         transparent: true,
         blending: THREE.AdditiveBlending,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
-    mesh.position.set(pos[0], pos[1], pos[2]);
+    mesh.position.set(...pos);
     mesh.lookAt(0, 0, 0);
     envScene.add(mesh);
   };
 
-  // Overhead primary horological diffuser strip (controlled peak — zero clipping)
-  addSoftbox(19, 4.6, [0.4, 7.8, 4.8], [255, 248, 238], 1.55);
-  // Upper-left cool silver key strip to define chamfered monobloc lugs & rehaut
-  addSoftbox(13, 4.8, [-6.4, 5.0, 5.4], [220, 234, 255], 1.25);
-  // Right warm brass/tungsten accent strip
-  addSoftbox(4.8, 15, [8.2, 1.0, 4.0], [255, 214, 152], 1.35);
-  // Left crisp rim strip
-  addSoftbox(4.2, 15, [-8.4, 1.6, 3.2], [198, 220, 252], 1.05);
-  // Subtle lower warm bench bounce for curved bracelet links & lug undersides
-  addSoftbox(15, 4.4, [0, -7.2, 4.2], [228, 206, 176], 0.72);
-  // Rear separation hairlight
-  addSoftbox(15, 3.2, [0, 5.4, -7.6], [220, 228, 248], 1.15);
+  // Overhead key panel
+  addPanel(12, 5, [1, 8, 4.5], '#fff6ea', 3.7);
+  // Tall strips left and right of the lens
+  addPanel(2.6, 13, [-7.6, 1.5, 4.6], '#dbe8ff', 4.2);
+  addPanel(2.2, 12, [8, 0.5, 3.6], '#fff0dc', 3.8);
+  // Large, dim front fill: keeps faces turned to the camera from going black
+  addPanel(9, 8, [-3.5, 3.5, 9], '#cfd8e6', 0.62);
+  addPanel(7, 4, [4.5, -4.5, 8], '#dfe1e4', 0.42);
+  // Rim strips behind the watch outline the case against the dark page
+  addPanel(12, 2.2, [0, 6, -7], '#e6eeff', 3.4);
+  addPanel(2.4, 10, [-8, -1, -4.5], '#bcd2ff', 2.6);
+  addPanel(10, 2, [1, -7.5, -1.5], '#f2e6d2', 1.5);
 
-  const rt = pmrem.fromScene(envScene, 0.032);
+  const rt = pmrem.fromScene(envScene, 0.012, 0.1, 100, { size: 512 });
   pmrem.dispose();
-
   envScene.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
       obj.geometry.dispose();
-      if (Array.isArray(obj.material)) {
-        obj.material.forEach((m) => m.dispose());
-      } else {
-        obj.material.dispose();
-      }
+      (obj.material as THREE.Material).dispose();
     }
   });
-  tempTextures.forEach((t) => t.dispose());
+  panelTex.dispose();
 
   envCache.set(renderer, rt.texture);
   return rt.texture;
 }
 
-/**
- * Shared calibrated 3-point watchmaker bench lighting rig.
- * Paired with createLuxuryStudioEnvironment so highlights stay rich and metallic, never washed out.
- */
-export function setupWatchStudioLights(scene: THREE.Scene): void {
-  const keyLight = new THREE.DirectionalLight('#fff5e4', 1.35);
-  keyLight.position.set(3.4, 4.8, 5.4);
-  scene.add(keyLight);
+/** One key light with a real shadow (hands and markers on the dial) and a cool rim. */
+export function setupWatchStudioLights(
+  scene: THREE.Scene,
+  renderer: THREE.WebGLRenderer,
+): void {
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  const rimLight = new THREE.DirectionalLight('#90bdf5', 0.78);
-  rimLight.position.set(-4.8, 2.5, -2.4);
-  scene.add(rimLight);
+  const key = new THREE.DirectionalLight('#fff3e2', 2.1);
+  key.position.set(2.6, 4.6, 6.2);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.radius = 2.4;
+  key.shadow.bias = -0.0006;
+  key.shadow.normalBias = 0.004;
+  const cam = key.shadow.camera;
+  cam.left = cam.bottom = -1.75;
+  cam.right = cam.top = 1.75;
+  cam.near = 3;
+  cam.far = 12;
+  scene.add(key);
 
-  const brassBounce = new THREE.PointLight('#d4af6a', 0.95, 14);
-  brassBounce.position.set(2.6, -2.6, 3.5);
-  scene.add(brassBounce);
-
-  scene.add(new THREE.AmbientLight('#8e95a0', 0.18));
+  const rim = new THREE.DirectionalLight('#9cc2f5', 0.7);
+  rim.position.set(-4.8, 2.5, -2.4);
+  scene.add(rim);
 }
 
 // ---------------------------------------------------------------------------
@@ -249,34 +247,6 @@ function createBrushedSteelTexture(): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 3);
-  tex.anisotropy = 8;
-  tex.flipY = false;
-  return tex;
-}
-
-function createRadialSteelTexture(): THREE.CanvasTexture {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const cx = size / 2;
-  const cy = size / 2;
-
-  ctx.fillStyle = '#cdd3dd';
-  ctx.fillRect(0, 0, size, size);
-
-  for (let r = 6; r < size * 0.72; r += 1.3) {
-    const wave = Math.sin(r * 1.6) * 0.5 + Math.cos(r * 4.1) * 0.5;
-    const v = Math.max(148, Math.min(242, Math.round(198 + wave * 34)));
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgb(${v},${v + 2},${v + 5})`;
-    ctx.lineWidth = 1.05;
-    ctx.stroke();
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
   tex.anisotropy = 8;
   tex.flipY = false;
   return tex;
@@ -389,152 +359,15 @@ function createLeatherTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-/**
- * Physical Anisotropic Scratch & Fracture Map (inspired by halden-detailing's LampRenderer):
- * - R, G : 2D tangent orientation (0.5 + 0.5*cos(2a), 0.5 + 0.5*sin(2a)) so scratches
- *          flare up ONLY when perpendicular to the specular half-vector as the user rotates!
- * - B    : Fine hairline wrist-wear scratches & desk-diving scuffs
- * - A    : Deep sapphire impact fracture & edge chip near 8 o'clock
- */
-function createAnisotropicScratchTexture(): THREE.CanvasTexture {
-  const size = 1024;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
+const SHARED_FACTORIES: Record<SharedTextureName, () => THREE.CanvasTexture> = {
+  brushed: createBrushedSteelTexture,
+  geneva: createGenevaStripesTexture,
+  perlage: createPerlageTexture,
+  leather: createLeatherTexture,
+};
 
-  // Neutral RG (0.5, 0.5), zero depth (B=0, A=0) — NOTE: canvas premultiplies alpha if A=0!
-  // So we draw RGB onto an opaque canvas first, then populate B & encode fracture into a second buffer,
-  // writing exact non-premultiplied RGBA bytes via ImageData!
-  const dirCanvas = document.createElement('canvas');
-  dirCanvas.width = size;
-  dirCanvas.height = size;
-  const dCtx = dirCanvas.getContext('2d')!;
-  dCtx.fillStyle = 'rgb(128, 128, 0)';
-  dCtx.fillRect(0, 0, size, size);
-  dCtx.lineCap = 'round';
-
-  // 1. Chaotic wrist-wear hairline scratches (180 fine curved strokes with encoded tangent angle)
-  for (let i = 0; i < 180; i++) {
-    const seed = i * 97.31 + 13.7;
-    const cx = (0.16 + ((Math.sin(seed) * 0.5 + 0.5) * 0.68)) * size;
-    const cy = (0.16 + ((Math.cos(seed * 1.37) * 0.5 + 0.5) * 0.68)) * size;
-    const ang = (seed * 1.13) % Math.PI;
-    const len = (0.045 + ((i * 31) % 100) / 480) * size;
-    const dx = Math.cos(ang) * len * 0.5;
-    const dy = Math.sin(ang) * len * 0.5;
-
-    const r = Math.round((0.5 + 0.5 * Math.cos(2 * ang)) * 255);
-    const g = Math.round((0.5 + 0.5 * Math.sin(2 * ang)) * 255);
-    const depth = Math.round((0.36 + (i % 5) * 0.13) * 255);
-
-    dCtx.beginPath();
-    dCtx.moveTo(cx - dx, cy - dy);
-    dCtx.quadraticCurveTo(
-      cx + Math.sin(seed * 2.1) * 10,
-      cy + Math.cos(seed * 2.1) * 10,
-      cx + dx,
-      cy + dy,
-    );
-    dCtx.strokeStyle = `rgb(${r}, ${g}, ${depth})`;
-    dCtx.lineWidth = 0.7 + (i % 3) * 0.35;
-    dCtx.stroke();
-  }
-
-  // 2. Prominent diagonal crystal/bezel drag scuffs
-  const scuffs: Array<[number, number, number, number, number]> = [
-    [220, 290, 610, 435, 1.55],
-    [330, 640, 725, 515, 1.35],
-    [410, 210, 690, 345, 1.25],
-    [265, 480, 520, 720, 1.4],
-    [195, 540, 450, 410, 1.2],
-  ];
-  for (const [x1, y1, x2, y2, w] of scuffs) {
-    const ang = Math.atan2(y2 - y1, x2 - x1);
-    const r = Math.round((0.5 + 0.5 * Math.cos(2 * ang)) * 255);
-    const g = Math.round((0.5 + 0.5 * Math.sin(2 * ang)) * 255);
-    dCtx.beginPath();
-    dCtx.moveTo(x1, y1);
-    dCtx.lineTo(x2, y2);
-    dCtx.strokeStyle = `rgb(${r}, ${g}, 235)`;
-    dCtx.lineWidth = w;
-    dCtx.stroke();
-  }
-
-  // 3. Separate fracture buffer for deep sapphire edge impact & branching crack near 8 o'clock
-  const crackCanvas = document.createElement('canvas');
-  crackCanvas.width = size;
-  crackCanvas.height = size;
-  const cCtx = crackCanvas.getContext('2d')!;
-  cCtx.fillStyle = '#000000';
-  cCtx.fillRect(0, 0, size, size);
-  cCtx.lineCap = 'round';
-  cCtx.lineJoin = 'round';
-
-  const ix = size * 0.24;
-  const iy = size * 0.66;
-  const branches: Array<Array<[number, number]>> = [
-    [[0, 0], [0.09, -0.07], [0.19, -0.11], [0.28, -0.13]],
-    [[0, 0], [0.07, 0.05], [0.16, 0.08], [0.23, 0.13]],
-    [[0, 0], [-0.04, -0.09], [-0.06, -0.19]],
-    [[0.09, -0.07], [0.15, -0.16], [0.21, -0.22]],
-    [[0.07, 0.05], [0.12, -0.01], [0.20, -0.02]],
-  ];
-  for (const pts of branches) {
-    cCtx.beginPath();
-    cCtx.moveTo(ix + pts[0][0] * size, iy + pts[0][1] * size);
-    for (let k = 1; k < pts.length; k++) {
-      cCtx.lineTo(ix + pts[k][0] * size, iy + pts[k][1] * size);
-    }
-    cCtx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-    cCtx.lineWidth = 1.45;
-    cCtx.stroke();
-  }
-  const chip = cCtx.createRadialGradient(ix, iy, 1, ix, iy, 18);
-  chip.addColorStop(0, 'rgba(255, 255, 255, 1)');
-  chip.addColorStop(0.4, 'rgba(255, 255, 255, 0.55)');
-  chip.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  cCtx.fillStyle = chip;
-  cCtx.beginPath();
-  cCtx.arc(ix, iy, 18, 0, Math.PI * 2);
-  cCtx.fill();
-
-  const dirData = dCtx.getImageData(0, 0, size, size);
-  const crackData = cCtx.getImageData(0, 0, size, size);
-  const out = ctx.createImageData(size, size);
-  const dSrc = dirData.data;
-  const cSrc = crackData.data;
-  const dst = out.data;
-
-  for (let p = 0; p < dst.length; p += 4) {
-    dst[p] = dSrc[p];         // R: cos(2*angle)
-    dst[p + 1] = dSrc[p + 1]; // G: sin(2*angle)
-    dst[p + 2] = dSrc[p + 2]; // B: fine scratch depth
-    dst[p + 3] = cSrc[p];     // A: deep fracture mask
-  }
-  ctx.putImageData(out, 0, 0);
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.anisotropy = 8;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.flipY = true;
-  tex.premultiplyAlpha = false;
-  return tex;
-}
-
-function getSharedTextures(): SharedTextures {
-  if (!sharedTexturesCache) {
-    sharedTexturesCache = {
-      brushed: createBrushedSteelTexture(),
-      radial: createRadialSteelTexture(),
-      geneva: createGenevaStripesTexture(),
-      perlage: createPerlageTexture(),
-      leather: createLeatherTexture(),
-      scratch: createAnisotropicScratchTexture(),
-    };
-  }
-  return sharedTexturesCache;
+function getSharedTexture(name: SharedTextureName): THREE.CanvasTexture {
+  return (sharedTextures[name] ??= SHARED_FACTORIES[name]());
 }
 
 function getDialTexture(edition: WatchEditionSpec): THREE.CanvasTexture {
@@ -545,9 +378,10 @@ function getDialTexture(edition: WatchEditionSpec): THREE.CanvasTexture {
   const isLightDial = dialTheme === 'panda' || dialTheme === 'champagne';
   const size = 1024;
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = size * 2;
+  canvas.height = size * 2;
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(2, 2);
   const cx = size / 2;
   const cy = size / 2;
 
@@ -561,56 +395,24 @@ function getDialTexture(edition: WatchEditionSpec): THREE.CanvasTexture {
     grad.addColorStop(0.55, '#dfd2b5');
     grad.addColorStop(1, '#b9a682');
   } else if (dialTheme === 'emerald') {
-    grad.addColorStop(0, '#125a43');
-    grad.addColorStop(0.55, '#093426');
-    grad.addColorStop(1, '#041912');
+    grad.addColorStop(0, '#1c7d5e');
+    grad.addColorStop(0.55, '#0f5440');
+    grad.addColorStop(1, '#062a1f');
   } else if (dialTheme === 'abyss_blue') {
-    grad.addColorStop(0, '#16355c');
-    grad.addColorStop(0.55, '#0b1c33');
-    grad.addColorStop(1, '#050c17');
+    grad.addColorStop(0, '#275a9a');
+    grad.addColorStop(0.55, '#153864');
+    grad.addColorStop(1, '#091a30');
   } else if (dialTheme === 'obsidian') {
-    grad.addColorStop(0, '#272d3a');
-    grad.addColorStop(0.52, '#13161f');
-    grad.addColorStop(1, '#07090d');
+    grad.addColorStop(0, '#3d4452');
+    grad.addColorStop(0.52, '#242934');
+    grad.addColorStop(1, '#101319');
   } else {
-    grad.addColorStop(0, '#242934');
-    grad.addColorStop(0.56, '#11141b');
-    grad.addColorStop(1, '#06080b');
+    grad.addColorStop(0, '#565d6a');
+    grad.addColorStop(0.56, '#3a404b');
+    grad.addColorStop(1, '#1b1f26');
   }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
-
-  // Fine metallic sunburst rays
-  ctx.save();
-  ctx.translate(cx, cy);
-  for (let i = 0; i < 360; i++) {
-    ctx.rotate((Math.PI * 2) / 360);
-    ctx.fillStyle =
-      i % 2 === 0
-        ? isLightDial
-          ? 'rgba(255,255,255,0.14)'
-          : 'rgba(255,255,255,0.028)'
-        : 'rgba(0,0,0,0.032)';
-    ctx.fillRect(0, -0.75, size * 0.49, 1.5);
-  }
-  ctx.restore();
-
-  // Engine-turned concentric medallion ring
-  ctx.save();
-  ctx.translate(cx, cy);
-  for (let r = 24; r <= 325; r += 5) {
-    ctx.beginPath();
-    ctx.arc(0, 0, r, 0, Math.PI * 2);
-    ctx.strokeStyle =
-      Math.round(r) % 2 === 0
-        ? isLightDial
-          ? 'rgba(255,255,255,0.14)'
-          : 'rgba(255,255,255,0.026)'
-        : 'rgba(0,0,0,0.04)';
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
-  }
-  ctx.restore();
 
   // Outer perimeter vignette where dial meets angled rehaut (authentic depth)
   const rimShade = ctx.createRadialGradient(cx, cy, size * 0.41, cx, cy, size * 0.5);
@@ -671,12 +473,12 @@ function getDialTexture(edition: WatchEditionSpec): THREE.CanvasTexture {
   ctx.fillRect(cx - 36, cy - 163, 72, 1.6);
 
   ctx.fillStyle = isLightDial ? '#7A5E2B' : '#D4AF6A';
-  ctx.font = '500 13px "JetBrains Mono", monospace';
+  ctx.font = '500 13px "Plus Jakarta Sans", sans-serif';
   ctx.fillText(
     watchClass === 'dress'
       ? 'GENÈVE · AUTOMATIC'
       : watchClass === 'diver'
-        ? '300M · SUPERLATIVE CHRONOMETER'
+        ? '300M · AUTOMATIC'
         : 'CALIBRE 321 · CHRONOGRAPH',
     cx,
     cy - 140,
@@ -711,8 +513,8 @@ function getDialTexture(edition: WatchEditionSpec): THREE.CanvasTexture {
         ctx.stroke();
       }
       ctx.fillStyle = '#D4DCE8';
-      ctx.font = '600 17px "JetBrains Mono", monospace';
-      ctx.fillText(sub.label, sub.x, sub.y - 44);
+      ctx.font = '600 17px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(sub.label, sub.x, sub.y - 48);
     }
   }
 
@@ -720,14 +522,18 @@ function getDialTexture(edition: WatchEditionSpec): THREE.CanvasTexture {
     ctx.fillStyle = '#07090d';
     ctx.fillRect(cx + 196, cy - 30, 74, 60);
     ctx.fillStyle = '#F2F0EB';
-    ctx.font = '600 33px "JetBrains Mono", monospace';
+    ctx.font = '600 33px "Plus Jakarta Sans", sans-serif';
     ctx.fillText('26', cx + 233, cy + 11);
   }
 
   if (watchClass !== 'chronograph') {
     ctx.fillStyle = isLightDial ? '#5a5347' : '#8E95A0';
-    ctx.font = '500 12px "JetBrains Mono", monospace';
-    ctx.fillText('SWISS DEMO CALIBRE', cx, cy + 392);
+    ctx.font = '500 12px "Plus Jakarta Sans", sans-serif';
+    // Either side of the marker at 6, where real dials carry their origin
+    ctx.textAlign = 'right';
+    ctx.fillText('CALIBRE', cx - 24, cy + 432);
+    ctx.textAlign = 'left';
+    ctx.fillText('DEMO', cx + 24, cy + 432);
   }
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -746,9 +552,10 @@ function getBezelTexture(edition: WatchEditionSpec): THREE.CanvasTexture | null 
 
   const size = 1024;
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
+  canvas.width = size * 2;
+  canvas.height = size * 2;
   const ctx = canvas.getContext('2d')!;
+  ctx.scale(2, 2);
   const cx = size / 2;
   const cy = size / 2;
 
@@ -763,8 +570,8 @@ function getBezelTexture(edition: WatchEditionSpec): THREE.CanvasTexture | null 
     g.addColorStop(0, '#1e140e');
     g.addColorStop(1, '#362318');
   } else {
-    g.addColorStop(0, '#080b10');
-    g.addColorStop(1, '#141923');
+    g.addColorStop(0, '#0b0d11');
+    g.addColorStop(1, '#101318');
   }
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
@@ -796,42 +603,38 @@ function getBezelTexture(edition: WatchEditionSpec): THREE.CanvasTexture | null 
       }
     }
   } else {
-    const marks = [
-      { deg: 0, text: '500' },
-      { deg: 26, text: '400' },
-      { deg: 52, text: '350' },
-      { deg: 82, text: '300' },
-      { deg: 128, text: '240' },
-      { deg: 180, text: '180' },
-      { deg: 225, text: '140' },
-      { deg: 270, text: '110' },
-      { deg: 315, text: '85' },
-    ];
-    for (let i = 0; i < 60; i++) {
-      const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * (rMid - 16), Math.sin(a) * (rMid - 16));
-      ctx.lineTo(Math.cos(a) * (rMid - 3), Math.sin(a) * (rMid - 3));
-      ctx.strokeStyle = 'rgba(212,175,106,0.82)';
-      ctx.lineWidth = i % 5 === 0 ? 2.6 : 1.5;
-      ctx.stroke();
-    }
-    for (const m of marks) {
+    const gold = edition.caseMetal !== 'steel';
+    const ink = gold ? '#e9cfa6' : '#e6e9ee';
+    ctx.fillStyle = ink;
+    ctx.strokeStyle = ink;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // A tachymeter reads 3600 / elapsed seconds, so 60 sits at 12 and 120 at 6
+    const angleOf = (speed: number) => (3600 / speed / 60) * Math.PI * 2;
+    const drawUpright = (text: string, a: number) => {
       ctx.save();
-      ctx.rotate((m.deg * Math.PI) / 180);
-      ctx.fillStyle = '#F2F0EB';
-      ctx.font = '600 24px "JetBrains Mono", monospace';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      if (m.deg > 95 && m.deg < 265) {
-        ctx.translate(0, -rMid - 2);
-        ctx.rotate(Math.PI);
-        ctx.fillText(m.text, 0, 0);
-      } else {
-        ctx.fillText(m.text, 0, -rMid - 2);
-      }
+      ctx.rotate(a);
+      ctx.translate(0, -rMid);
+      if (Math.cos(a) < -0.1) ctx.rotate(Math.PI);
+      ctx.fillText(text, 0, 0);
+      ctx.restore();
+    };
+    ctx.font = '600 25px "Plus Jakarta Sans", sans-serif';
+    for (const v of [
+      60, 65, 70, 75, 80, 90, 100, 110, 120, 140, 160, 180, 200, 240, 300, 400,
+    ]) {
+      drawUpright(String(v), angleOf(v));
+      ctx.save();
+      ctx.rotate(angleOf(v));
+      ctx.beginPath();
+      ctx.arc(0, -rMid + 23, 2.3, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
+    ctx.font = '600 17px "Plus Jakarta Sans", sans-serif';
+    [...'TACHYMETRE'].forEach((ch, i) =>
+      drawUpright(ch, ((9.5 + i * 3.3) * Math.PI) / 180),
+    );
   }
 
   ctx.restore();
@@ -844,188 +647,55 @@ function getBezelTexture(edition: WatchEditionSpec): THREE.CanvasTexture | null 
   return texture;
 }
 
-interface WearShaderUniforms {
-  uWear: { value: number };
-  uWaveX: { value: number };
-  uGlow: { value: number };
-  uScratchMap: { value: THREE.Texture };
+interface DamageMaps {
+  crack: THREE.Texture;
+  hair: THREE.Texture;
+  metal: THREE.Texture;
 }
 
-/**
- * Injects baked physical Ambient & Specular Occlusion (from TEXCOORD_1 / uv1.x)
- * plus realistic 3D case wear scuffs and the golden watchmaker polish wave!
- */
-function enhanceHorologyMaterial<T extends THREE.MeshStandardMaterial>(
-  mat: T,
-  uniforms: WearShaderUniforms,
-  enableSurfaceWear: boolean,
-  cacheKey: string,
-): T {
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uWear = uniforms.uWear;
-    shader.uniforms.uWaveX = uniforms.uWaveX;
-    shader.uniforms.uGlow = uniforms.uGlow;
-    shader.uniforms.uScratchMap = uniforms.uScratchMap;
+let damageMapsCache: Promise<DamageMaps> | null = null;
 
-    shader.vertexShader =
-      `attribute vec2 uv1;\nvarying float vBakedAo;\nvarying vec3 vLocalWatchPos;\n` +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vBakedAo = uv1.x > 0.001 ? uv1.x : 1.0;
-        vLocalWatchPos = position;`,
-      );
-
-    shader.fragmentShader =
-      `uniform float uWear;\nuniform float uWaveX;\nuniform float uGlow;\nuniform sampler2D uScratchMap;\nvarying float vBakedAo;\nvarying vec3 vLocalWatchPos;\n` +
-      shader.fragmentShader
-        .replace(
-          '#include <roughnessmap_fragment>',
-          `#include <roughnessmap_fragment>
-          float csWaveMask = smoothstep(uWaveX - 0.14, uWaveX + 0.14, vLocalWatchPos.x);
-          float csLocalWear = uWear * csWaveMask;
-          ${
-            enableSurfaceWear
-              ? `
-          vec2 csCaseUv = vLocalWatchPos.xy * 0.34 + 0.5;
-          vec4 csDmg = texture2D(uScratchMap, csCaseUv * 1.6);
-          roughnessFactor = clamp(roughnessFactor + csLocalWear * (0.14 + csDmg.b * 0.24), 0.03, 0.92);
-          `
-              : ''
-          }`,
-        )
-        .replace(
-          '#include <aomap_fragment>',
-          `#include <aomap_fragment>
-          // Physical Ambient & Specular Occlusion baked in OpenCASCADE Python pipeline
-          reflectedLight.indirectDiffuse *= vBakedAo;
-          reflectedLight.indirectSpecular *= smoothstep(0.05, 0.94, vBakedAo);`,
-        )
-        .replace(
-          '#include <dithering_fragment>',
-          `
-          ${
-            enableSurfaceWear
-              ? `
-          if (csLocalWear > 0.005) {
-            vec2 csUv2 = vLocalWatchPos.xy * 0.54 + 0.5;
-            vec4 csSc = texture2D(uScratchMap, csUv2);
-            vec2 csDir = csSc.rg * 2.0 - 1.0;
-            float csAng = 0.5 * atan(csDir.y, csDir.x);
-            vec2 csT = vec2(cos(csAng), sin(csAng));
-            vec3 csV = normalize(vViewPosition);
-            vec3 csL = normalize(vec3(0.48, 0.65, 0.60));
-            vec3 csH = normalize(csL + csV);
-            float csAniso = pow(max(0.0, 1.0 - abs(dot(csT, normalize(csH.xy + vec2(1e-4))))), 12.0);
-            gl_FragColor.rgb += vec3(0.86, 0.88, 0.92) * csSc.b * csLocalWear * (0.10 + 0.38 * csAniso);
-          }
-          `
-              : ''
-          }
-          if (uGlow > 0.005) {
-            float csBand = exp(-pow((vLocalWatchPos.x - uWaveX) / 0.11, 2.0));
-            gl_FragColor.rgb += vec3(0.92, 0.76, 0.44) * csBand * uGlow * 0.52;
-          }
-          #include <dithering_fragment>`,
-        );
-  };
-  mat.customProgramCacheKey = () => cacheKey;
-  return mat;
-}
-
-/**
- * Physical Anisotropic GLSL Sapphire Crystal Shader:
- * - Scratches flare with directional micro-specular glints perpendicular to the half-angle vector
- *   as the user drags/rotates the watch (just like real scratched sapphire under a bench lamp).
- * - Deep 8-o'clock edge impact fracture refracts light with a crisp facet rim & haze.
- * - Sweeps cleanly into crystal-clear Swiss blue-violet AR sapphire on Perform Overhaul.
- */
-function createSapphireMaterial(
-  uniforms: WearShaderUniforms,
-): THREE.MeshPhysicalMaterial {
-  const mat = new THREE.MeshPhysicalMaterial({
-    color: '#dcecff',
-    metalness: 0.0,
-    roughness: 0.03,
-    transparent: true,
-    opacity: 0.06,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
-    reflectivity: 0.96,
-    envMapIntensity: 1.45,
-    side: THREE.FrontSide,
-    depthWrite: false,
+async function loadDataTexture(name: string): Promise<THREE.Texture> {
+  const res = await fetch(`${import.meta.env.BASE_URL}textures/${name}.webp`);
+  if (!res.ok) throw new Error(`Texture ${name} failed: ${res.status}`);
+  // Decoded off the main thread, bytes untouched: these are data, not colours
+  const bitmap = await createImageBitmap(await res.blob(), {
+    imageOrientation: 'flipY',
+    colorSpaceConversion: 'none',
+    premultiplyAlpha: 'none',
   });
+  const tex = new THREE.Texture(bitmap);
+  tex.flipY = false;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
+}
 
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uWear = uniforms.uWear;
-    shader.uniforms.uWaveX = uniforms.uWaveX;
-    shader.uniforms.uGlow = uniforms.uGlow;
-    shader.uniforms.uScratchMap = uniforms.uScratchMap;
+function loadDamageMaps(): Promise<DamageMaps> {
+  damageMapsCache ??= Promise.all([
+    loadDataTexture('crystal-crack'),
+    loadDataTexture('crystal-hair'),
+    loadDataTexture('metal-wear'),
+  ])
+    .then(([crack, hair, metal]) => {
+      metal.wrapS = metal.wrapT = THREE.RepeatWrapping;
+      return { crack, hair, metal };
+    })
+    .catch((err) => {
+      damageMapsCache = null;
+      throw err;
+    });
+  return damageMapsCache;
+}
 
-    shader.vertexShader =
-      `varying vec2 vCrystalUv;\nvarying vec3 vLocalCrystalPos;\n` +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `#include <begin_vertex>
-        vCrystalUv = uv;
-        vLocalCrystalPos = position;`,
-      );
-
-    shader.fragmentShader =
-      `uniform float uWear;\nuniform float uWaveX;\nuniform float uGlow;\nuniform sampler2D uScratchMap;\nvarying vec2 vCrystalUv;\nvarying vec3 vLocalCrystalPos;\n` +
-      shader.fragmentShader.replace(
-        '#include <dithering_fragment>',
-        `
-        vec3 csN = normalize(normal);
-        vec3 csV = normalize(vViewPosition);
-        float ndv = clamp(abs(dot(csN, csV)), 0.0, 1.0);
-        float arRim = pow(1.0 - ndv, 3.6);
-
-        float waveMask = smoothstep(uWaveX - 0.13, uWaveX + 0.13, vLocalCrystalPos.x);
-        float localWear = uWear * waveMask;
-
-        // Clean Swiss blue-violet AR gleam (stronger once restored)
-        vec3 arTint = vec3(0.28, 0.54, 0.98) * arRim * mix(0.46, 0.22, localWear);
-
-        // Anisotropic micro-scratches + deep fracture from RGBA damage map
-        vec4 dmg = texture2D(uScratchMap, vCrystalUv);
-        vec2 dir2 = dmg.rg * 2.0 - 1.0;
-        float ang = 0.5 * atan(dir2.y, dir2.x);
-        vec2 T = vec2(cos(ang), sin(ang));
-
-        // Dual bench lights so rotating the watch in any direction catches realistic scratch glints
-        vec3 L1 = normalize(vec3(0.52, 0.66, 0.55));
-        vec3 L2 = normalize(vec3(-0.58, 0.32, 0.74));
-        vec2 H1 = normalize((L1 + csV).xy + vec2(1e-4));
-        vec2 H2 = normalize((L2 + csV).xy + vec2(1e-4));
-        float glint1 = pow(max(0.0, 1.0 - abs(dot(T, H1))), 14.0);
-        float glint2 = pow(max(0.0, 1.0 - abs(dot(T, H2))), 10.0) * 0.65;
-        float anisoGlint = 0.22 + 1.45 * (glint1 + glint2);
-
-        float fineScratch = dmg.b * localWear;
-        float deepFracture = dmg.a * localWear;
-
-        vec3 scratchLight = vec3(0.95, 0.96, 0.98) * (fineScratch * 0.52 * anisoGlint + deepFracture * (0.78 + 0.55 * (1.0 - ndv)));
-        vec3 wearHaze = vec3(0.72, 0.70, 0.66) * localWear * (0.042 + 0.085 * arRim);
-
-        float sweepGlow = 0.0;
-        if (uGlow > 0.005) {
-          sweepGlow = exp(-pow((vLocalCrystalPos.x - uWaveX) / 0.10, 2.0)) * uGlow;
-        }
-
-        gl_FragColor.rgb += arTint + wearHaze + scratchLight + vec3(0.96, 0.80, 0.46) * sweepGlow * 0.65;
-        gl_FragColor.a = clamp(
-          0.05 + arRim * 0.32 + localWear * 0.065 + fineScratch * (0.22 + 0.42 * anisoGlint) + deepFracture * 0.86 + sweepGlow * 0.35,
-          0.0,
-          0.95
-        );
-        #include <dithering_fragment>
-        `,
-      );
-  };
-  mat.customProgramCacheKey = () => 'calibre-sapphire-aniso-v6';
-  return mat;
+/** Lets the browser paint between heavy steps, so loading never freezes the page. */
+function yieldToBrowser(): Promise<void> {
+  return new Promise((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => resolve();
+    if (document.hidden) channel.port2.postMessage(0);
+    else requestAnimationFrame(() => channel.port2.postMessage(0));
+  });
 }
 
 function tagZone(obj: THREE.Object3D, zoneId: ZoneId): void {
@@ -1044,10 +714,40 @@ export function preloadWatchGlb(watchClass: WatchClassId = 'chronograph'): void 
 
 export async function loadWatchRig(
   watchClass: WatchClassId,
-  editionId?: WatchEditionId,
+  editionId: WatchEditionId | undefined,
+  renderer: THREE.WebGLRenderer,
 ): Promise<WatchRig> {
   const edition = getEditionById(editionId, watchClass);
-  const rawScene = await loadRawWatchGlb(edition.watchClass);
+  await document.fonts?.ready;
+  const [rawScene, damage] = await Promise.all([
+    loadRawWatchGlb(edition.watchClass),
+    loadDamageMaps(),
+  ]);
+
+  // Draw and upload textures one per frame instead of all at once
+  const prepare = [
+    () => damage.crack,
+    () => damage.hair,
+    () => damage.metal,
+    () => getSharedTexture('brushed'),
+    () => getSharedTexture('geneva'),
+    () => getSharedTexture('perlage'),
+    ...(edition.watchClass === 'dress'
+      ? [() => getSharedTexture('leather')]
+      : []),
+    () => getDialTexture(edition),
+    () => getBezelTexture(edition),
+  ];
+  for (const make of prepare) {
+    const tex = make();
+    if (!tex || uploaded.get(renderer)?.has(tex)) continue;
+    renderer.initTexture(tex);
+    let seen = uploaded.get(renderer);
+    if (!seen) uploaded.set(renderer, (seen = new WeakSet()));
+    seen.add(tex);
+    await yieldToBrowser();
+  }
+
   const root = rawScene.clone(true);
 
   const disposables: Array<{ dispose: () => void }> = [];
@@ -1056,226 +756,199 @@ export async function loadWatchRig(
     return item;
   };
 
-  const sharedTex = getSharedTextures();
-  const dialTex = getDialTexture(edition);
-  const bezelTex = getBezelTexture(edition);
 
-  const wearUniforms: WearShaderUniforms = {
-    uWear: { value: 0 },
-    uWaveX: { value: -10.0 },
-    uGlow: { value: 0 },
-    uScratchMap: { value: sharedTex.scratch },
-  };
+  const uniforms = createWatchUniforms();
+  uniforms.uMetalWear.value = damage.metal;
+  uniforms.uCrack.value = damage.crack;
+  uniforms.uHair.value = damage.hair;
 
-  const mirrorColor =
+  const isLightDial =
+    edition.dialTheme === 'panda' || edition.dialTheme === 'champagne';
+  const isChrono = edition.watchClass === 'chronograph';
+  const metal =
     edition.caseMetal === 'rosegold'
-      ? '#e8b093'
+      ? { mirror: '#eab79c', brushed: '#d9a184', trim: '#e3ab8c' }
       : edition.caseMetal === 'yellowgold'
-        ? '#e8cb82'
-        : '#e2e8f2';
-  const brushedColor =
-    edition.caseMetal === 'rosegold'
-      ? '#d89d7f'
-      : edition.caseMetal === 'yellowgold'
-        ? '#dcbe70'
-        : '#cbd3df';
+        ? { mirror: '#efd08a', brushed: '#dcbd74', trim: '#e6c67e' }
+        : { mirror: '#e4e7ec', brushed: '#c3c8d0', trim: '#d6dae1' };
 
-  const makeBaseMaterial = (matName: string): THREE.Material => {
+  const physical = (params: THREE.MeshPhysicalMaterialParameters) =>
+    new THREE.MeshPhysicalMaterial(params);
+
+  const makeBaseMaterial = (zoneId: ZoneId, matName: string): THREE.Material => {
     switch (matName) {
-      case 'mat_steel_mirror':
-        return enhanceHorologyMaterial(
-          new THREE.MeshPhysicalMaterial({
-            color: mirrorColor,
-            metalness: 0.96,
-            roughness: 0.08,
-            clearcoat: 0.55,
-            clearcoatRoughness: 0.05,
-            envMapIntensity: 1.38,
-          }),
-          wearUniforms,
-          true,
-          'calibre-mat-mirror-v6',
-        );
       case 'mat_steel_brushed':
-        return enhanceHorologyMaterial(
-          new THREE.MeshPhysicalMaterial({
-            color: brushedColor,
-            metalness: 0.93,
-            roughness: 0.3,
-            map: sharedTex.brushed,
-            roughnessMap: sharedTex.brushed,
-            bumpMap: sharedTex.brushed,
-            bumpScale: 0.012,
-            anisotropy: 0.84,
-            anisotropyRotation: Math.PI / 2,
-            clearcoat: 0.12,
-            clearcoatRoughness: 0.2,
-            envMapIntensity: 1.08,
+        if (zoneId === 'dial') {
+          // Rehaut: the sloped ring under the crystal
+          return finishMaterial(
+            physical({
+              color: isLightDial ? '#b5ab9a' : '#4a505b',
+              metalness: 0.75,
+              roughness: 0.42,
+            }),
+            uniforms,
+            'plain',
+            { underCrystal: true },
+          );
+        }
+        return finishMaterial(
+          physical({
+            color: metal.brushed,
+            metalness: 1,
+            roughness: 0.42,
+            map: getSharedTexture('brushed'),
+            roughnessMap: getSharedTexture('brushed'),
+            anisotropy: 0.62,
           }),
-          wearUniforms,
-          true,
-          'calibre-mat-brushed-v7',
+          uniforms,
+          'grain',
+          { wear: 0.8 },
         );
       case 'mat_steel_radial':
-        return enhanceHorologyMaterial(
-          new THREE.MeshPhysicalMaterial({
-            color: brushedColor,
-            metalness: 0.94,
-            roughness: 0.22,
-            map: sharedTex.radial,
-            roughnessMap: sharedTex.radial,
-            bumpMap: sharedTex.radial,
-            bumpScale: 0.014,
-            anisotropy: 0.78,
-            envMapIntensity: 1.28,
+        return finishMaterial(
+          physical({
+            color: metal.brushed,
+            metalness: 1,
+            roughness: 0.3,
+            anisotropy: 0.7,
           }),
-          wearUniforms,
-          false,
-          'calibre-mat-radial-v6',
+          uniforms,
+          'circular',
         );
-      case 'mat_brass':
-        return enhanceHorologyMaterial(
-          new THREE.MeshPhysicalMaterial({
-            color: '#e0bc72',
-            metalness: 0.97,
-            roughness: 0.13,
-            anisotropy: 0.55,
-            clearcoat: 0.4,
-            clearcoatRoughness: 0.08,
-            envMapIntensity: 1.65,
+      case 'mat_brass': {
+        // Trim on the dial follows the case metal; inside the movement it is gilt brass
+        const trim = zoneId === 'dial' || zoneId === 'bezel';
+        return finishMaterial(
+          physical({
+            color: trim ? metal.trim : '#e4c282',
+            metalness: 1,
+            roughness: trim ? 0.14 : 0.2,
           }),
-          wearUniforms,
-          false,
-          'calibre-mat-brass-v6',
+          uniforms,
+          'plain',
         );
+      }
       case 'mat_dial':
-        return enhanceHorologyMaterial(
-          new THREE.MeshPhysicalMaterial({
-            map: dialTex,
-            metalness: 0.26,
-            roughness: 0.34,
-            clearcoat: 0.38,
-            clearcoatRoughness: 0.16,
-            envMapIntensity: 1.05,
+        return finishMaterial(
+          physical({
+            map: getDialTexture(edition),
+            metalness: isLightDial ? 0.25 : 0.55,
+            roughness: 0.4,
+            anisotropy: 0.72,
+            envMapIntensity: 0.9,
           }),
-          wearUniforms,
-          false,
-          'calibre-mat-dial-v6',
+          uniforms,
+          isChrono ? 'sunray_subdials' : 'sunray',
+          { underCrystal: true },
         );
       case 'mat_bezel_insert':
-        return enhanceHorologyMaterial(
-          new THREE.MeshPhysicalMaterial({
-            map: bezelTex ?? undefined,
-            color: bezelTex ? '#ffffff' : '#12151c',
-            metalness: 0.16,
-            roughness: 0.09,
-            clearcoat: 1.0,
-            clearcoatRoughness: 0.04,
-            envMapIntensity: 1.55,
+        return finishMaterial(
+          physical({
+            map: getBezelTexture(edition) ?? undefined,
+            metalness: 0,
+            roughness: 0.12,
+            ior: 1.9,
           }),
-          wearUniforms,
-          true,
-          'calibre-mat-bezel-v6',
+          uniforms,
+          'plain',
+          { wear: 0.35 },
         );
       case 'mat_sapphire':
-        return createSapphireMaterial(wearUniforms);
+        return createSapphireMaterial(uniforms);
       case 'mat_ruby':
-        return new THREE.MeshPhysicalMaterial({
-          color: '#b81438',
-          emissive: '#4d0618',
-          emissiveIntensity: 0.48,
-          metalness: 0.08,
-          roughness: 0.05,
-          clearcoat: 1.0,
-          envMapIntensity: 1.75,
-        });
-      case 'mat_blued_steel':
-        return new THREE.MeshPhysicalMaterial({
-          color: '#1b54b8',
-          metalness: 0.97,
-          roughness: 0.11,
-          iridescence: 0.38,
-          clearcoat: 0.55,
-          envMapIntensity: 1.75,
-        });
-      case 'mat_lume':
-        return new THREE.MeshStandardMaterial({
-          color: '#eef8ea',
-          emissive: '#7be0b4',
-          emissiveIntensity: 0.24,
-          roughness: 0.3,
-          metalness: 0.0,
-        });
-      case 'mat_geneva':
-        return enhanceHorologyMaterial(
-          new THREE.MeshPhysicalMaterial({
-            map: sharedTex.geneva,
-            bumpMap: sharedTex.geneva,
-            bumpScale: 0.016,
-            metalness: 0.94,
-            roughness: 0.2,
-            anisotropy: 0.75,
-            envMapIntensity: 1.45,
+        return finishMaterial(
+          physical({
+            color: '#a50f30',
+            emissive: '#3a0412',
+            emissiveIntensity: 0.4,
+            metalness: 0,
+            roughness: 0.08,
+            ior: 1.77,
           }),
-          wearUniforms,
-          false,
-          'calibre-mat-geneva-v6',
+          uniforms,
+          'plain',
+        );
+      case 'mat_cock':
+        return finishMaterial(
+          physical({
+            color: '#ccd2da',
+            metalness: 1,
+            roughness: 0.3,
+            anisotropy: 0.5,
+          }),
+          uniforms,
+          'grain',
+        );
+      case 'mat_blued_steel':
+        return finishMaterial(
+          physical({ color: '#182f5e', metalness: 1, roughness: 0.2 }),
+          uniforms,
+          'plain',
+        );
+      case 'mat_lume':
+        return finishMaterial(
+          physical({
+            color: '#e9efe0',
+            emissive: '#7fcfae',
+            emissiveIntensity: 0.05,
+            roughness: 0.6,
+            metalness: 0,
+          }),
+          uniforms,
+          'plain',
+        );
+      case 'mat_geneva':
+        return finishMaterial(
+          physical({
+            map: getSharedTexture('geneva'),
+            color: '#a4a8ae',
+            metalness: 1,
+            roughness: 0.3,
+          }),
+          uniforms,
+          'plain',
         );
       case 'mat_perlage':
-        return enhanceHorologyMaterial(
-          new THREE.MeshPhysicalMaterial({
-            map: sharedTex.perlage,
-            bumpMap: sharedTex.perlage,
-            bumpScale: 0.015,
-            metalness: 0.92,
-            roughness: 0.26,
-            envMapIntensity: 1.35,
+        return finishMaterial(
+          physical({
+            map: getSharedTexture('perlage'),
+            color: '#8d9299',
+            metalness: 1,
+            roughness: 0.34,
           }),
-          wearUniforms,
-          false,
-          'calibre-mat-perlage-v6',
+          uniforms,
+          'plain',
         );
       case 'mat_leather':
-        return enhanceHorologyMaterial(
-          new THREE.MeshPhysicalMaterial({
-            map: sharedTex.leather,
-            bumpMap: sharedTex.leather,
-            bumpScale: 0.032,
+        return finishMaterial(
+          physical({
+            map: getSharedTexture('leather'),
             color: edition.leatherHex ?? '#4a3225',
-            roughness: 0.74,
-            metalness: 0.0,
-            clearcoat: 0.08,
-            clearcoatRoughness: 0.5,
-            envMapIntensity: 0.52,
+            roughness: 0.7,
+            metalness: 0,
           }),
-          wearUniforms,
-          false,
-          'calibre-mat-leather-v6',
+          uniforms,
+          'plain',
         );
       case 'mat_stitch':
-        return new THREE.MeshStandardMaterial({
-          color: '#d8c7a6',
-          roughness: 0.78,
-          metalness: 0.0,
-        });
+        return finishMaterial(
+          physical({ color: '#cdbb98', roughness: 0.85, metalness: 0 }),
+          uniforms,
+          'plain',
+        );
       case 'mat_dark_metal':
-        return new THREE.MeshStandardMaterial({
-          color: '#181b22',
-          metalness: 0.85,
-          roughness: 0.42,
-          envMapIntensity: 0.85,
-        });
+        return finishMaterial(
+          physical({ color: '#23272e', metalness: 1, roughness: 0.45 }),
+          uniforms,
+          'plain',
+        );
       default:
-        return enhanceHorologyMaterial(
-          new THREE.MeshPhysicalMaterial({
-            color: mirrorColor,
-            metalness: 0.96,
-            roughness: 0.09,
-            envMapIntensity: 1.35,
-          }),
-          wearUniforms,
-          true,
-          'calibre-mat-mirror-v6',
+        return finishMaterial(
+          physical({ color: metal.mirror, metalness: 1, roughness: 0.09 }),
+          uniforms,
+          'plain',
+          // Polished hands and markers sit safely under the crystal
+          { wear: zoneId === 'case_bracelet' || zoneId === 'bezel' ? 0.8 : 0 },
         );
     }
   };
@@ -1293,7 +966,7 @@ export async function loadWatchRig(
   const getZoneMaterial = (zoneId: ZoneId, matName: string): THREE.Material => {
     if (matName === 'mat_sapphire') {
       if (!sapphireMat) {
-        sapphireMat = track(makeBaseMaterial('mat_sapphire'));
+        sapphireMat = track(makeBaseMaterial(zoneId, 'mat_sapphire'));
         if (sapphireMat instanceof THREE.MeshStandardMaterial) {
           zoneMaterials[zoneId].push(sapphireMat);
         }
@@ -1303,7 +976,7 @@ export async function loadWatchRig(
     const key = `${zoneId}::${matName}`;
     const existing = zoneMaterialMap.get(key);
     if (existing) return existing;
-    const created = track(makeBaseMaterial(matName));
+    const created = track(makeBaseMaterial(zoneId, matName));
     zoneMaterialMap.set(key, created);
     if (created instanceof THREE.MeshStandardMaterial) {
       zoneMaterials[zoneId].push(created);
@@ -1330,6 +1003,25 @@ export async function loadWatchRig(
           obj.material = getZoneMaterial(zoneId, matName);
           if (matName === 'mat_sapphire') {
             obj.renderOrder = 10;
+            obj.onBeforeRender = (r) => captureSceneBehind(r, uniforms);
+            const s = obj.scale.x;
+            uniforms.uDequant.value.set(
+              obj.position.x,
+              obj.position.y,
+              obj.position.z,
+              s,
+            );
+            obj.geometry.computeBoundingBox();
+            const box = obj.geometry.boundingBox;
+            if (box) uniforms.uCrystalR.value = ((box.max.x - box.min.x) * s) / 2;
+          }
+          // Only small parts above the dial cast: a cheap shadow pass
+          if (zoneId === 'dial') {
+            obj.receiveShadow = true;
+            obj.castShadow = matName !== 'mat_dial';
+          }
+          if (zoneId === 'bezel' && matName === 'mat_steel_mirror') {
+            obj.castShadow = true;
           }
         }
       });
@@ -1359,11 +1051,11 @@ export async function loadWatchRig(
     assembledZ: { ...ASSEMBLED_Z },
     explodedZ: { ...EXPLODED_Z },
     setWear: (wear: number) => {
-      wearUniforms.uWear.value = Math.max(0, Math.min(1, wear));
+      uniforms.uWear.value = Math.max(0, Math.min(1, wear));
     },
     setPolishWave: (waveX: number, glow: number) => {
-      wearUniforms.uWaveX.value = waveX;
-      wearUniforms.uGlow.value = Math.max(0, Math.min(1, glow));
+      uniforms.uWaveX.value = waveX;
+      uniforms.uGlow.value = Math.max(0, Math.min(1, glow));
     },
     dispose: () => {
       // Only dispose per-rig cloned materials (shared textures & envMap stay cached!)

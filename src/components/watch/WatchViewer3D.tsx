@@ -15,6 +15,7 @@ import {
   type WatchRig,
 } from './watchModelLoader.ts';
 import type { WatchEditionId } from './watchEditions.ts';
+import { detectWebGL } from './detectWebGL.ts';
 import { WatchSchematic2D } from './WatchSchematic2D.tsx';
 import type { WatchClassId, ZoneId } from '../../domain/types.ts';
 
@@ -33,19 +34,6 @@ const ZONE_CAMERA_HINTS: Record<ZoneId, { rotY: number; rotX: number }> = {
   movement: { rotY: -0.68, rotX: -0.18 },
   case_bracelet: { rotY: -0.58, rotX: 0.14 },
 };
-
-function detectWebGL(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const canvas = document.createElement('canvas');
-    return Boolean(
-      window.WebGLRenderingContext &&
-        (canvas.getContext('webgl2') || canvas.getContext('webgl')),
-    );
-  } catch {
-    return false;
-  }
-}
 
 function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
@@ -82,6 +70,9 @@ export function WatchViewer3D({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+  const wakeRef = useRef<() => void>(() => {});
   const rigRef = useRef<WatchRig | null>(null);
   const originalEmissiveRef = useRef<
     Map<THREE.MeshStandardMaterial, { color: THREE.Color; intensity: number }>
@@ -104,6 +95,7 @@ export function WatchViewer3D({
 
   useEffect(() => {
     selectedRef.current = new Set(selectedZones);
+    wakeRef.current();
   }, [selectedZones]);
 
   useEffect(() => {
@@ -137,6 +129,7 @@ export function WatchViewer3D({
       } else {
         rotTargetRef.current = { y: -0.24, x: -0.14 };
       }
+      wakeRef.current();
     }
   }, [exploded]);
 
@@ -145,6 +138,7 @@ export function WatchViewer3D({
     const hint = ZONE_CAMERA_HINTS[focusedZone];
     if (hint) {
       rotTargetRef.current = { y: hint.rotY, x: hint.rotX };
+      wakeRef.current();
     }
   }, [focusedZone]);
 
@@ -192,8 +186,10 @@ export function WatchViewer3D({
     const envMap = createLuxuryStudioEnvironment(renderer);
     scene.environment = envMap;
 
-    setupWatchStudioLights(scene);
+    setupWatchStudioLights(scene, renderer);
     sceneRef.current = scene;
+    cameraRef.current = camera;
+    rendererRef.current = renderer;
 
     const brassHighlight = new THREE.Color('#D4AF6A');
 
@@ -247,6 +243,7 @@ export function WatchViewer3D({
           Math.min(0.75, dragStartRotX + dy * 0.006),
         );
         renderer.domElement.style.cursor = 'grabbing';
+        wake();
         return;
       }
 
@@ -254,6 +251,7 @@ export function WatchViewer3D({
         const hit = getHitZone(e.clientX, e.clientY);
         if (hit !== hoveredRef.current) {
           hoveredRef.current = hit;
+          wake();
           setHoveredZone(hit);
           onHoverZoneRef.current?.(hit);
         }
@@ -280,6 +278,7 @@ export function WatchViewer3D({
     const onPointerLeave = () => {
       if (!isDragging && hoveredRef.current !== null) {
         hoveredRef.current = null;
+        wake();
         setHoveredZone(null);
         onHoverZoneRef.current?.(null);
       }
@@ -298,15 +297,20 @@ export function WatchViewer3D({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      wake();
     });
     resizeObserver.observe(container);
 
     let rafId = 0;
+    let beatTimer = 0;
+    let activeUntil = 0;
+    let visible = true;
     const startTime = performance.now();
 
     const animate = (now: number) => {
-      rafId = window.requestAnimationFrame(animate);
+      rafId = 0;
       const elapsedSec = (now - startTime) / 1000;
+      const live = Math.max(0, Math.min(1, (activeUntil - now) / 900));
 
       // Exploded view 450ms cubic ease-out transition
       const anim = explodeAnimRef.current;
@@ -347,7 +351,7 @@ export function WatchViewer3D({
         if (!reducedMotion) {
           // 4 Hz (28,800 vph) smooth balance wheel oscillation
           activeRig.animated.balanceWheel.rotation.z =
-            Math.sin(elapsedSec * 25.13) * 0.55;
+            Math.sin(elapsedSec * 25.13) * 0.55 * live;
           activeRig.animated.escapeWheel.rotation.z = -elapsedSec * 0.9;
           activeRig.animated.centerGear.rotation.z = elapsedSec * 0.35;
           activeRig.animated.secondsHand.rotation.z =
@@ -365,10 +369,10 @@ export function WatchViewer3D({
             if (!orig) continue;
             if (isSelected) {
               m.emissive.copy(brassHighlight);
-              m.emissiveIntensity = 0.42;
+              m.emissiveIntensity = 0.11;
             } else if (isHovered) {
               m.emissive.copy(brassHighlight);
-              m.emissiveIntensity = 0.22;
+              m.emissiveIntensity = 0.05;
             } else {
               m.emissive.copy(orig.color);
               m.emissiveIntensity = orig.intensity;
@@ -378,13 +382,45 @@ export function WatchViewer3D({
       }
 
       renderer.render(scene, camera);
+
+      const settling =
+        explodeAnimRef.current !== null ||
+        Math.abs(rotTargetRef.current.y - rotCurrentRef.current.y) > 1e-3 ||
+        Math.abs(rotTargetRef.current.x - rotCurrentRef.current.x) > 1e-3 ||
+        Math.abs(8.6 + p * 1.15 - camera.position.z) > 1e-3;
+      if (settling || (!reducedMotion && now < activeUntil)) {
+        requestFrame();
+      } else if (!reducedMotion && activeRig) {
+        // At rest: one frame per beat is enough for the seconds hand
+        beatTimer = window.setTimeout(requestFrame, 125);
+      }
     };
 
-    rafId = window.requestAnimationFrame(animate);
+    function requestFrame() {
+      window.clearTimeout(beatTimer);
+      if (!rafId && visible) rafId = window.requestAnimationFrame(animate);
+    }
+
+    function wake() {
+      activeUntil = performance.now() + 5000;
+      requestFrame();
+    }
+    wakeRef.current = wake;
+
+    const visibility = new IntersectionObserver((entries) => {
+      visible = entries[0]?.isIntersecting ?? false;
+      if (visible) requestFrame();
+      else window.clearTimeout(beatTimer);
+    });
+    visibility.observe(container);
+    wake();
 
     return () => {
       window.cancelAnimationFrame(rafId);
+      window.clearTimeout(beatTimer);
+      visibility.disconnect();
       resizeObserver.disconnect();
+      wakeRef.current = () => {};
       domEl.removeEventListener('pointerdown', onPointerDown);
       domEl.removeEventListener('pointermove', onPointerMove);
       domEl.removeEventListener('pointerup', onPointerUp);
@@ -397,6 +433,8 @@ export function WatchViewer3D({
       }
       originalEmissiveRef.current.clear();
       sceneRef.current = null;
+      cameraRef.current = null;
+      rendererRef.current = null;
       envMap.dispose();
       renderer.dispose();
     };
@@ -406,11 +444,16 @@ export function WatchViewer3D({
   useEffect(() => {
     if (viewMode !== '3d' || !webglAvailable) return;
     const scene = sceneRef.current;
-    if (!scene) return;
+    const camera = cameraRef.current;
+    const renderer = rendererRef.current;
+    if (!scene || !camera || !renderer) return;
     let cancelled = false;
 
-    void loadWatchRig(watchClass, editionId)
-      .then((loaded) => {
+    void loadWatchRig(watchClass, editionId, renderer)
+      .then(async (loaded) => {
+        if (!cancelled) {
+          await renderer.compileAsync(loaded.root, camera, scene);
+        }
         if (cancelled) {
           loaded.dispose();
           return;
@@ -455,6 +498,7 @@ export function WatchViewer3D({
         originalEmissiveRef.current = emissiveMap;
         rigRef.current = loaded;
         scene.add(loaded.root);
+        wakeRef.current();
       })
       .catch(() => {
         if (!cancelled) setViewMode('2d');
@@ -467,12 +511,14 @@ export function WatchViewer3D({
 
   const nudgeRotation = (deltaY: number) => {
     rotTargetRef.current.y += deltaY;
+    wakeRef.current();
   };
 
   const resetCamera = () => {
     rotTargetRef.current = exploded
       ? { y: -0.78, x: -0.18 }
       : { y: -0.24, x: -0.14 };
+    wakeRef.current();
   };
 
   return (
@@ -576,7 +622,7 @@ export function WatchViewer3D({
         <div className="relative h-[380px] sm:h-[490px] w-full">
           <div ref={containerRef} className="h-full w-full" />
           <div className="pointer-events-none absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-[11px] text-muted/85">
-            <span className="font-mono">
+            <span className="rounded-[4px] bg-bg/90 px-1.5 py-0.5 font-mono">
               Drag to inspect · Click any layer
             </span>
             <span className="hidden sm:inline font-mono text-brass/90">

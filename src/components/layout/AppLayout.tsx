@@ -22,7 +22,7 @@ export function AppLayout() {
           <Outlet />
         </main>
       )}
-      <footer className="bg-gradient-to-t from-surface/50 to-transparent">
+      <footer>
         <div className="mx-auto flex max-w-[1320px] flex-col gap-1 px-4 py-6 text-xs text-muted/80 sm:flex-row sm:items-center sm:justify-between sm:px-8">
           <span>
             Calibre Studio — Demo project. Fictional mechanical watch atelier;

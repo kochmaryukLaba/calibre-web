@@ -22,6 +22,7 @@ import {
   WATCH_EDITIONS,
   type WatchEditionId,
 } from '../watch/watchEditions.ts';
+import { detectWebGL } from '../watch/detectWebGL.ts';
 import { WatchSchematic2D } from '../watch/WatchSchematic2D.tsx';
 import { TimegrapherHud } from '../hero/TimegrapherHud.tsx';
 import { EscapementAudio } from '../hero/escapementAudio.ts';
@@ -135,7 +136,10 @@ const KEYFRAMES: readonly Keyframe[] = [
 
 /** Cap total pixel budget (like halden-detailing) so 4K/Retina displays hold locked 60 FPS */
 const MAX_PIXELS = 2.25e6;
-const POLISH_DURATION_MS = 1050;
+const POLISH_DURATION_MS = 1700;
+/** Full frame rate after the last interaction; then one frame per beat (8 per second) */
+const ACTIVE_MS = 5000;
+const BEAT_MS = 125;
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
@@ -144,19 +148,6 @@ function lerp(a: number, b: number, t: number): number {
 function smoothstep(t: number): number {
   const c = Math.max(0, Math.min(1, t));
   return c * c * (3 - 2 * c);
-}
-
-function detectWebGL(): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const c = document.createElement('canvas');
-    return Boolean(
-      window.WebGLRenderingContext &&
-        (c.getContext('webgl2') || c.getContext('webgl')),
-    );
-  } catch {
-    return false;
-  }
 }
 
 interface HomeWatchStageProps {
@@ -356,7 +347,7 @@ export function HomeWatchStage({
 
     const envMap = createLuxuryStudioEnvironment(renderer);
     scene.environment = envMap;
-    setupWatchStudioLights(scene);
+    setupWatchStudioLights(scene, renderer);
 
     sceneRef.current = scene;
     cameraRef.current = camera;
@@ -364,6 +355,9 @@ export function HomeWatchStage({
 
     let stageW = 1;
     let stageH = 1;
+    // Same breakpoints as the CSS (window width, scrollbar included)
+    let isWide = false;
+    let isExtraWide = false;
     let quality = 1;
     let slowTime = 0;
     let slowFrames = 0;
@@ -371,6 +365,8 @@ export function HomeWatchStage({
     const syncSize = () => {
       stageW = Math.max(1, viewport.clientWidth);
       stageH = Math.max(1, viewport.clientHeight);
+      isWide = window.innerWidth >= 1024;
+      isExtraWide = window.innerWidth >= 1280;
       const rawDpr = Math.min(window.devicePixelRatio || 1, 1.75);
       const fit = Math.min(
         1,
@@ -460,7 +456,7 @@ export function HomeWatchStage({
           if (!orig) continue;
           if (emphasized) {
             m.emissive.copy(brassHighlight);
-            m.emissiveIntensity = 0.24;
+            m.emissiveIntensity = 0.035;
           } else {
             m.emissive.copy(orig.color);
             m.emissiveIntensity = orig.intensity;
@@ -470,6 +466,8 @@ export function HomeWatchStage({
     };
 
     let rafId = 0;
+    let beatTimer = 0;
+    let activeUntil = 0;
     let lastNow = 0;
     const startMs = performance.now();
 
@@ -484,7 +482,7 @@ export function HomeWatchStage({
       lastNow = now;
 
       // Adaptive resolution safeguard (from halden-detailing): preserve 60 FPS on integrated GPUs
-      if (elapsed > 0 && elapsed < 220) {
+      if (rigRef.current && now < activeUntil && elapsed > 0 && elapsed < 90) {
         slowTime += elapsed;
         if (++slowFrames >= 36) {
           if (slowTime / slowFrames > 27 && quality > 0.58) {
@@ -499,6 +497,8 @@ export function HomeWatchStage({
       const dt = Math.min(elapsed, 50) / 1000;
       const t = (now - startMs) / 1000;
       const damp = reducedMotion ? 1 : 1 - Math.exp(-dt * 10.5);
+      // Fast motion eases out before the stage drops to one frame per beat
+      const live = Math.max(0, Math.min(1, (activeUntil - now) / 900));
 
       currentTourMix += (targetTourMix - currentTourMix) * damp;
       currentChapterProgress +=
@@ -515,7 +515,7 @@ export function HomeWatchStage({
       if (waveStartMsRef.current !== null && activeRig) {
         const p = Math.min(1, (now - waveStartMsRef.current) / POLISH_DURATION_MS);
         const eased = smoothstep(p);
-        const waveX = -2.35 + eased * 4.7;
+        const waveX = -1.95 + eased * 3.9;
         const glow = Math.sin(p * Math.PI);
         activeRig.setPolishWave(waveX, glow);
         waveActive = true;
@@ -538,25 +538,33 @@ export function HomeWatchStage({
 
       const tourRotY =
         lerp(kf0.rotY, kf1.rotY, localT) +
-        (reducedMotion ? 0 : Math.sin(t * 0.45) * 0.035);
+        (reducedMotion ? 0 : Math.sin(t * 0.45) * 0.035 * live);
       const tourRotX = lerp(kf0.rotX, kf1.rotX, localT);
       const tourRotZ = lerp(kf0.rotZ, kf1.rotZ, localT);
       const tourCamZ = lerp(kf0.camZ, kf1.camZ, localT);
       const tourExplode = lerp(kf0.explode, kf1.explode, localT);
       const tourWear = lerp(kf0.wear, kf1.wear, localT);
 
-      const isWide = stageW >= 1024;
-      const heroCamZ = stageW < 640 ? 10.4 : 6.75;
-      const mobileTourScale = isWide ? 1 : 1.38;
+      // Far enough back for the case and crown to fit their share of the width
+      const fitZ = isWide
+        ? Math.max(6.9, (10.9 * stageH) / stageW)
+        : Math.max(8.6, (6.5 * stageH) / stageW);
+      const tourScale = isWide ? fitZ / 6.75 : 1.38;
 
       const mix = smoothstep(currentTourMix);
-      camera.position.z = lerp(heroCamZ, tourCamZ * mobileTourScale, mix);
+      camera.position.z = lerp(fitZ, tourCamZ * tourScale, mix);
 
-      // Desktop shifts watch right during Tour; Mobile lifts watch into top half during Tour
-      const panRight = isWide ? mix * smoothstep(Math.min(1, 0.35 + currentChapterProgress * 0.85)) : 0;
-      camera.position.x = -panRight * 0.84;
-      const mobileLiftY = !isWide ? -0.64 * mix : 0;
-      camera.lookAt(-panRight * 0.76, mobileLiftY, 0);
+      // The watch keeps its own side of the stage; copy never sits on top of it
+      const centreX = !isWide ? 0.5 : isExtraWide ? 0.655 : 0.7;
+      const centreY = isWide ? 0.5 : lerp(0.45, 0.33, mix);
+      camera.setViewOffset(
+        stageW,
+        stageH,
+        (0.5 - centreX) * stageW,
+        (0.5 - centreY) * stageH,
+        stageW,
+        stageH,
+      );
 
       if (activeRig) {
         const hoverScale = isDraggingRef.current ? 0 : 1 - mix;
@@ -565,7 +573,6 @@ export function HomeWatchStage({
         const heroX =
           heroRotCurrentRef.current.x + hoverOffsetRef.current.y * hoverScale;
 
-        activeRig.root.position.set(panRight * 0.34, 0.03 * (1 - mix), 0);
         activeRig.root.rotation.y = lerp(heroY, tourRotY, mix);
         activeRig.root.rotation.x = lerp(heroX, tourRotX, mix);
         activeRig.root.rotation.z = lerp(0.04, tourRotZ, mix);
@@ -590,14 +597,15 @@ export function HomeWatchStage({
             mix < 0.45 ? overhauledRef.current : currentChapterProgress > 0.45;
           if (runningClean) {
             activeRig.animated.balanceWheel.rotation.z =
-              Math.sin(t * 25.13) * 0.62;
+              Math.sin(t * 25.13) * 0.62 * live;
             activeRig.animated.escapeWheel.rotation.z = -t * 1.1;
             activeRig.animated.centerGear.rotation.z = t * 0.4;
             activeRig.animated.secondsHand.rotation.z =
               -t * ((Math.PI * 2) / 60);
           } else {
             activeRig.animated.balanceWheel.rotation.z =
-              Math.sin(t * 18.5) * 0.3 + Math.sin(t * 37.0 + 0.9) * 0.11;
+              (Math.sin(t * 18.5) * 0.3 + Math.sin(t * 37.0 + 0.9) * 0.11) *
+              live;
             activeRig.animated.escapeWheel.rotation.z = -t * 0.65;
             activeRig.animated.centerGear.rotation.z = t * 0.22;
             activeRig.animated.secondsHand.rotation.z =
@@ -617,18 +625,25 @@ export function HomeWatchStage({
           1e-3 ||
         waveActive;
 
-      // In reducedMotion mode, stop rAF completely once settled (true 0% GPU idle)
-      if (!reducedMotion || settling) {
-        wake();
+      if (settling || (!reducedMotion && now < activeUntil)) {
+        requestFrame();
+      } else if (!reducedMotion && activeRig) {
+        beatTimer = window.setTimeout(requestFrame, BEAT_MS);
       } else {
         lastNow = 0;
       }
     };
 
-    function wake() {
+    function requestFrame() {
+      window.clearTimeout(beatTimer);
       if (!rafId && inViewport) {
         rafId = window.requestAnimationFrame(frame);
       }
+    }
+
+    function wake() {
+      activeUntil = performance.now() + ACTIVE_MS;
+      requestFrame();
     }
     wakeRef.current = wake;
 
@@ -641,7 +656,8 @@ export function HomeWatchStage({
     const io = new IntersectionObserver(
       (entries) => {
         inViewport = entries[0]?.isIntersecting ?? false;
-        if (inViewport) wake();
+        if (inViewport) requestFrame();
+        else window.clearTimeout(beatTimer);
       },
       { rootMargin: '100px 0px 100px 0px' },
     );
@@ -651,6 +667,7 @@ export function HomeWatchStage({
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
+      window.clearTimeout(beatTimer);
       window.removeEventListener('scroll', updateFromScroll);
       ro.disconnect();
       io.disconnect();
@@ -680,7 +697,7 @@ export function HomeWatchStage({
     const ed =
       WATCH_EDITIONS.find((e) => e.id === editionId) ?? WATCH_EDITIONS[0];
 
-    void loadWatchRig(ed.watchClass, ed.id)
+    void loadWatchRig(ed.watchClass, ed.id, renderer)
       .then(async (loaded) => {
         if (cancelled) {
           loaded.dispose();
@@ -693,18 +710,14 @@ export function HomeWatchStage({
           0.04,
         );
 
-        // Pre-compile shaders asynchronously off the critical frame so first render never stutters
-        scene.add(loaded.root);
-        try {
-          await renderer.compileAsync(scene, camera);
-        } catch {
-          // Safe fallback if context lost during compile
-        }
+        // Compile before the rig joins the scene. If it were already in the scene, the
+        // running loop would draw it and block on every unfinished shader.
+        await renderer.compileAsync(loaded.root, camera, scene);
         if (cancelled) {
-          scene.remove(loaded.root);
           loaded.dispose();
           return;
         }
+        scene.add(loaded.root);
 
         const prev = rigRef.current;
         if (prev) {
@@ -728,6 +741,8 @@ export function HomeWatchStage({
         });
         origEmissiveRef.current = origMap;
         rigRef.current = loaded;
+        viewportRef.current?.setAttribute('data-ready', 'true');
+        performance.mark('watch-ready');
         wakeRef.current();
       })
       .catch(() => {});
@@ -736,6 +751,22 @@ export function HomeWatchStage({
       cancelled = true;
     };
   }, [editionId, webglAvailable]);
+
+  const soundButton = (
+    <button
+      type="button"
+      onClick={handleToggleSound}
+      aria-pressed={soundOn}
+      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] border border-line bg-bg/80 px-2.5 py-1.5 font-mono text-[11px] text-muted hover:border-brass/60 hover:text-text"
+    >
+      {soundOn ? (
+        <Volume2 className="h-3.5 w-3.5 text-brass" aria-hidden="true" />
+      ) : (
+        <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+      )}
+      Sound: {soundOn ? 'On' : 'Off'}
+    </button>
+  );
 
   return (
     <section
@@ -756,11 +787,27 @@ export function HomeWatchStage({
         onPointerLeave={handlePointerLeave}
       >
         {webglAvailable ? (
+          <>
+          {/* A still of this very scene, on screen while shaders compile */}
+          {editionId === WATCH_EDITIONS[0].id && !overhauled && (
+            <picture className="home-stage-poster" aria-hidden="true">
+              <source
+                media="(min-width: 1024px)"
+                srcSet={`${import.meta.env.BASE_URL}textures/poster-wide.webp`}
+              />
+              <img
+                src={`${import.meta.env.BASE_URL}textures/poster-tall.webp`}
+                alt=""
+                draggable={false}
+              />
+            </picture>
+          )}
           <canvas
             ref={canvasRef}
             className="home-stage-canvas"
             aria-hidden="true"
           />
+          </>
         ) : (
           <div className="flex h-full w-full items-center justify-center p-8 opacity-85">
             <div className="w-full max-w-3xl">
@@ -775,18 +822,18 @@ export function HomeWatchStage({
 
         {/* Top & bottom ambient studio vignettes for crisp editorial contrast */}
         <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-32"
+          className="pointer-events-none absolute inset-x-0 top-0 h-48 lg:h-32"
           style={{
             background:
-              'linear-gradient(to bottom, #0B0C0E 0%, rgba(11,12,14,0.48) 46%, rgba(11,12,14,0) 100%)',
+              'linear-gradient(to bottom, #0B0C0E 0%, rgba(11,12,14,0.62) 46%, rgba(11,12,14,0) 100%)',
           }}
           aria-hidden="true"
         />
         <div
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-44"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-72 lg:h-44"
           style={{
             background:
-              'linear-gradient(to top, #0B0C0E 0%, rgba(11,12,14,0.72) 48%, rgba(11,12,14,0) 100%)',
+              'linear-gradient(to top, #0B0C0E 0%, rgba(11,12,14,0.84) 52%, rgba(11,12,14,0) 100%)',
           }}
           aria-hidden="true"
         />
@@ -797,125 +844,94 @@ export function HomeWatchStage({
         {/* Screen 1: Interactive Hero Overlay */}
         <div
           ref={heroPanelRef}
-          className="home-hero-panel mx-auto w-full max-w-[1320px] px-4 pt-5 pb-6 sm:px-8 sm:pt-9 sm:pb-9"
+          className="home-hero-panel mx-auto w-full max-w-[1320px] px-4 pt-4 pb-5 sm:px-8 sm:pt-9 sm:pb-9"
         >
-          {/* Top Row: Headline + Edition Swatches left, Live Timegrapher + Sound right */}
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="max-w-xl">
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-brass">
-                Swiss Horological Restoration · {activeEdition.reference}
-              </p>
-              <h1 className="mt-1.5 font-display text-4xl font-semibold leading-[1.03] tracking-tight text-text sm:text-5xl lg:text-6xl">
-                {overhauled
-                  ? 'Calibre restored.'
-                  : 'Restore damaged timepieces.'}
-              </h1>
-              <p className="mt-2 text-sm text-text/75 sm:text-base">
-                Sapphire replacement · Mechanical overhaul · Monobloc 904L
-                refinishing
-              </p>
-
-              {/* Quick 6-Edition Switcher directly on the 3D Hero */}
-              <div
-                role="group"
-                aria-label="Select 3D watch reference"
-                className="mt-3.5 flex flex-wrap items-center gap-1.5"
-              >
-                {WATCH_EDITIONS.map((ed) => {
-                  const active = ed.id === editionId;
-                  return (
-                    <button
-                      key={ed.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => onSelectEdition(ed.id)}
-                      className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1 text-[11px] font-medium backdrop-blur-md transition-colors cursor-pointer ${
-                        active
-                          ? 'border-brass bg-brass text-bg'
-                          : 'border-white/[0.1] bg-bg/65 text-muted hover:border-brass/50 hover:text-text'
-                      }`}
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full border border-white/30"
-                        style={{ backgroundColor: ed.swatchHex }}
-                        aria-hidden="true"
-                      />
-                      <span className="hidden sm:inline">{ed.name}</span>
-                      <span className="sm:hidden">
-                        {MOBILE_EDITION_LABELS[ed.id]}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex flex-col items-start gap-2 sm:items-end">
-              <div className="hidden sm:block">
-                <TimegrapherHud
-                  overhauled={overhauled}
-                  reducedMotion={reducedMotion}
-                  paused={heroHidden}
-                />
-              </div>
-
-              <button
-                type="button"
-                onClick={handleToggleSound}
-                aria-pressed={soundOn}
-                className="inline-flex items-center gap-1.5 rounded-[6px] border border-line bg-bg/80 px-2.5 py-1.5 font-mono text-[11px] text-muted backdrop-blur-md hover:border-brass/60 hover:text-text cursor-pointer"
-              >
-                {soundOn ? (
-                  <>
-                    <Volume2
-                      className="h-3.5 w-3.5 text-brass"
-                      aria-hidden="true"
-                    />
-                    <span className="text-text">Sound: On</span>
-                  </>
-                ) : (
-                  <>
-                    <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Sound: Off</span>
-                  </>
-                )}
-              </button>
+          <div className="lg:max-w-[24rem] xl:max-w-[30rem]">
+            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-brass">
+              <span className="hidden sm:inline">
+                Swiss Horological Restoration ·{' '}
+              </span>
+              {activeEdition.reference}
+            </p>
+            {/* Two lines are reserved so nothing jumps when the headline changes */}
+            <h1 className="mt-1.5 min-h-[2.06em] font-display text-4xl font-semibold leading-[1.03] tracking-tight text-text sm:text-5xl xl:text-6xl">
+              {overhauled ? 'Restored to chronometer grade.' : 'Restore damaged timepieces.'}
+            </h1>
+            <p className="mt-2 hidden text-base text-text/75 lg:block">
+              Sapphire replacement, mechanical overhaul, 904L refinishing
+            </p>
+            <div className="mt-6 hidden flex-wrap items-end gap-2.5 lg:flex">
+              <TimegrapherHud
+                overhauled={overhauled}
+                reducedMotion={reducedMotion}
+                paused={heroHidden}
+              />
+              {soundButton}
             </div>
           </div>
 
-          {/* Bottom Row: Telemetry & instructions left, Primary Overhaul & Booking CTAs right */}
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between sm:gap-10">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 font-mono text-[11px] sm:hidden tabular-nums">
+          <div className="lg:max-w-[24rem] xl:max-w-[30rem]">
+            <div
+              role="group"
+              aria-label="Select 3D watch reference"
+              className="home-edition-row"
+            >
+              {WATCH_EDITIONS.map((ed) => {
+                const active = ed.id === editionId;
+                return (
+                  <button
+                    key={ed.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => onSelectEdition(ed.id)}
+                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
+                      active
+                        ? 'border-brass bg-brass text-bg'
+                        : 'border-line bg-bg/80 text-muted hover:border-brass/50 hover:text-text'
+                    }`}
+                  >
+                    <span
+                      className="h-2 w-2 rounded-full border border-white/30"
+                      style={{ backgroundColor: ed.swatchHex }}
+                      aria-hidden="true"
+                    />
+                    <span className="hidden sm:inline">{ed.name}</span>
+                    <span className="sm:hidden">
+                      {MOBILE_EDITION_LABELS[ed.id]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-3 lg:hidden">
+              <p className="font-mono text-[11px] tabular-nums text-muted">
                 <span
                   className={
                     overhauled ? 'text-status-ready' : 'text-status-cancelled'
                   }
                 >
                   {overhauled ? '+0.6 s/day' : '-18.4 s/day'}
-                </span>
-                <span className="text-muted">·</span>
-                <span className="text-text">{overhauled ? '296°' : '232°'}</span>
-                <span className="text-muted">·</span>
-                <span className="text-muted">
-                  {overhauled ? '0.1 ms' : '1.8 ms'}
-                </span>
-              </div>
-
-              <p
-                aria-live="polite"
-                className="max-w-[46ch] text-sm text-text/85 sm:text-base"
-              >
-                {overhauled
-                  ? 'New AR sapphire fitted, case bevels re-grained, balance locked at +0.6 s/day. Drag to inspect or scroll down.'
-                  : 'Fractured & scratched sapphire, scuffed case bevels, off-beat escapement (-18.4 s/day). Drag to rotate, then perform overhaul.'}
+                </span>{' '}
+                · {overhauled ? '296°' : '232°'} ·{' '}
+                {overhauled ? '0.1 ms' : '1.8 ms'}
               </p>
+              {soundButton}
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 sm:flex sm:gap-3 shrink-0">
+            <p
+              aria-live="polite"
+              className="mt-3 text-sm text-text/85 lg:min-h-[4.5em] lg:text-base"
+            >
+              {overhauled
+                ? 'New sapphire fitted, case bevels re-grained, balance locked at +0.6 s/day. Drag to inspect.'
+                : 'Fractured sapphire, dented case, off-beat escapement. Drag to rotate it, then perform the overhaul.'}
+            </p>
+
+            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:flex sm:gap-3 lg:mt-4">
               <Button
                 variant={overhauled ? 'secondary' : 'primary'}
-                className="h-12 px-4 sm:min-w-48 sm:px-6"
+                className="h-12 whitespace-nowrap px-3 sm:min-w-48 sm:px-6"
                 onClick={handleToggleOverhaul}
               >
                 {overhauled ? (
@@ -925,7 +941,10 @@ export function HomeWatchStage({
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                    <Sparkles
+                      className="hidden h-4 w-4 sm:block"
+                      aria-hidden="true"
+                    />
                     Perform Overhaul
                   </>
                 )}
@@ -937,7 +956,7 @@ export function HomeWatchStage({
               >
                 <Button
                   variant={overhauled ? 'primary' : 'secondary'}
-                  className="h-12 px-4 sm:min-w-44 sm:px-6"
+                  className="h-12 px-3 sm:min-w-44 sm:px-6"
                 >
                   Book Service
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />

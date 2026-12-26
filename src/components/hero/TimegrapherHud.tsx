@@ -70,7 +70,7 @@ export function TimegrapherHud({
     ctx.scale(dpr, dpr);
 
     let offset = 0;
-    let rafId = 0;
+    let timer = 0;
 
     const draw = () => {
       const clean = overhauledRef.current;
@@ -120,21 +120,21 @@ export function TimegrapherHud({
       }
 
       if (!reducedMotion && !paused) {
-        offset += 0.22;
-        rafId = window.requestAnimationFrame(draw);
+        // The trace advances once per beat, like the printout of a real timegrapher
+        offset += 1;
+        timer = window.setTimeout(draw, 125);
       }
     };
 
     draw();
     return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
+      window.clearTimeout(timer);
     };
   }, [overhauled, reducedMotion, paused]);
 
   return (
     <div
-      className="rounded-[12px] border border-white/[0.07] bg-bg/55 p-3 backdrop-blur-md shadow-[0_8px_32px_rgba(0,0,0,0.45)]"
-      aria-live="polite"
+      className="w-[284px] rounded-[10px] border border-white/[0.07] bg-bg/55 p-3"
     >
       <div className="flex items-center justify-between gap-4 font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
         <span>Timegrapher · 28,800 vph</span>
@@ -143,13 +143,13 @@ export function TimegrapherHud({
             overhauled ? 'text-status-ready' : 'text-status-cancelled'
           }
         >
-          {overhauled ? 'COSC PASS' : 'OFF-BEAT'}
+          {overhauled ? 'IN SPEC' : 'OFF-BEAT'}
         </span>
       </div>
 
       <canvas
         ref={canvasRef}
-        className="mt-2 block h-[58px] w-[232px]"
+        className="mt-2 block h-[58px] w-full"
         aria-hidden="true"
       />
 
