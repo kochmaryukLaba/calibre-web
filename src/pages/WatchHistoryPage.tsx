@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import { Search } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import {
@@ -12,7 +12,7 @@ import {
 import { formatRateSpd, formatUtcDate } from '../domain/format.ts';
 import type { OrderView, TimingStage } from '../domain/types.ts';
 import { RateTrend } from '../components/history/RateTrend.tsx';
-import { Button } from '../components/ui/Button.tsx';
+import { Button, LinkButton } from '../components/ui/Button.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { StatusBadge } from '../components/ui/StatusBadge.tsx';
 
@@ -92,11 +92,9 @@ function HistoryView({ history }: { history: WatchHistory }) {
             />
           </dl>
           {needsService && (
-            <Link to="/book">
-              <Button variant="primary" className="w-full sm:w-auto">
+            <LinkButton to="/book" variant="primary" className="w-full sm:w-auto">
                 Book a service
-              </Button>
-            </Link>
+              </LinkButton>
           )}
         </div>
       </Panel>

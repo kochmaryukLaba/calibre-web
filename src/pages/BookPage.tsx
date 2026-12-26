@@ -386,11 +386,11 @@ export function BookPage() {
       <div className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="font-display text-3xl font-semibold text-text sm:text-4xl">
-            Book Mechanical Service
+            Book a Repair
           </h1>
           <p className="mt-1 text-xs text-muted sm:text-sm">
-            Configure assemblies, choose your watchmaker &amp; UTC slot, and
-            confirm in under a minute.
+            Choose the work, pick a watchmaker and a time. It takes under a
+            minute.
           </p>
         </div>
 
@@ -399,8 +399,8 @@ export function BookPage() {
           className="flex items-center gap-1.5 font-mono text-xs"
         >
           {[
-            { num: 1 as const, label: 'Watch & Services', enabled: true },
-            { num: 2 as const, label: 'Time & Master', enabled: canGoStep2 },
+            { num: 1 as const, label: 'Watch & work', enabled: true },
+            { num: 2 as const, label: 'Time', enabled: canGoStep2 },
             { num: 3 as const, label: 'Details', enabled: canGoStep3 },
           ].map((s) => {
             const isCurrent = step === s.num;
@@ -412,7 +412,7 @@ export function BookPage() {
                   disabled={!s.enabled}
                   onClick={() => s.enabled && goToStep(s.num)}
                   aria-current={isCurrent ? 'step' : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  className={`inline-flex items-center gap-1.5 rounded-[6px] border px-3 py-2.5 lg:px-2.5 lg:py-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                     isCurrent
                       ? 'border-brass bg-brass text-bg font-medium'
                       : isComplete
@@ -421,7 +421,9 @@ export function BookPage() {
                   }`}
                 >
                   <span>0{s.num}</span>
-                  <span className="hidden sm:inline">{s.label}</span>
+                  <span className={isCurrent ? '' : 'sr-only sm:not-sr-only'}>
+                    {s.label}
+                  </span>
                 </button>
               </li>
             );
@@ -453,7 +455,7 @@ export function BookPage() {
                         role="radio"
                         aria-checked={active}
                         onClick={() => handleClassChange(wc.id)}
-                        className={`rounded-[6px] px-3.5 py-2 text-xs font-medium transition-all cursor-pointer ${
+                        className={`rounded-[6px] px-3.5 py-3 lg:py-2 text-xs font-medium transition-all cursor-pointer ${
                           active
                             ? 'bg-brass text-bg'
                             : 'bg-white/[0.04] text-muted hover:bg-white/[0.08] hover:text-text'
@@ -479,7 +481,7 @@ export function BookPage() {
                         role="radio"
                         aria-checked={active}
                         onClick={() => handleEditionChange(ed.id)}
-                        className={`inline-flex items-center gap-2 rounded-[6px] border px-2.5 py-1.5 text-[11px] transition-colors cursor-pointer ${
+                        className={`inline-flex items-center gap-2 rounded-[6px] border px-2.5 py-2.5 lg:py-1.5 text-[11px] transition-colors cursor-pointer ${
                           active
                             ? 'border-brass/70 bg-brass-soft text-text'
                             : 'border-white/[0.07] bg-transparent text-muted hover:border-white/20 hover:text-text'
@@ -551,7 +553,7 @@ export function BookPage() {
               {/* Watchmaker selection */}
               <div className="space-y-2.5">
                 <div className="text-xs font-medium uppercase tracking-wider text-muted">
-                  1. Choose Watchmaker
+                  1. Choose a watchmaker
                 </div>
                 <div
                   role="radiogroup"
@@ -614,7 +616,7 @@ export function BookPage() {
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-medium uppercase tracking-wider text-muted">
-                    2. Select Intake Date (UTC)
+                    2. Drop-off date (UTC)
                   </span>
                   <input
                     type="date"
@@ -627,7 +629,7 @@ export function BookPage() {
                         setSelectedSlot(null);
                       }
                     }}
-                    className="rounded-[6px] border border-line bg-raised px-2.5 py-1 font-mono text-xs text-text"
+                    className="rounded-[6px] border border-line bg-raised px-2.5 py-2.5 lg:py-1 font-mono text-xs text-text"
                   />
                 </div>
 
@@ -643,7 +645,7 @@ export function BookPage() {
                           setDateUtc(d);
                           setSelectedSlot(null);
                         }}
-                        className={`shrink-0 rounded-[6px] border px-3 py-2 font-mono text-xs transition-colors cursor-pointer ${
+                        className={`shrink-0 rounded-[6px] border px-3 py-3 lg:py-2 font-mono text-xs transition-colors cursor-pointer ${
                           active
                             ? 'border-brass bg-brass text-bg font-medium'
                             : 'border-line bg-surface text-muted hover:border-brass/50 hover:text-text'
@@ -664,10 +666,10 @@ export function BookPage() {
                       className="h-3.5 w-3.5 text-brass"
                       aria-hidden="true"
                     />
-                    3. Available Studio Slots ({dateUtc})
+                    3. Free times on {formatUtcDate(`${dateUtc}T12:00:00.000Z`)}
                   </span>
                   <span className="font-mono text-[11px] text-muted tabular-nums">
-                    {formatDuration(quote.totalMinutes)} required
+                    {formatDuration(quote.totalMinutes)} of work
                   </span>
                 </div>
 
@@ -677,8 +679,8 @@ export function BookPage() {
                   </Panel>
                 ) : slots.length === 0 ? (
                   <Panel className="p-6 text-sm text-muted">
-                    No open slots for this watchmaker on {dateUtc}. Try another
-                    date or select &ldquo;Any available master&rdquo;.
+                    No free times for this watchmaker on{' '}
+                    {formatUtcDate(`${dateUtc}T12:00:00.000Z`)}. Try another date or select &ldquo;Any available master&rdquo;.
                   </Panel>
                 ) : (
                   <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-4">
@@ -804,8 +806,8 @@ export function BookPage() {
                   aria-hidden="true"
                 />
                 <span>
-                  Demo mode — no real personal data required. Pre-filled sample
-                  details are ready to confirm.
+                  This is a demo, so please don&rsquo;t enter real details. The
+                  sample below is ready to confirm.
                 </span>
               </div>
 
@@ -1087,9 +1089,12 @@ export function BookPage() {
                     type="button"
                     aria-expanded={breakdownOpen}
                     onClick={() => setBreakdownOpen((o) => !o)}
-                    className="inline-flex items-center gap-1 text-xs text-muted hover:text-text cursor-pointer"
+                    className="-my-3 inline-flex items-center gap-1 py-3 text-xs text-muted hover:text-text cursor-pointer"
                   >
-                    <span>{quote.items.length} items</span>
+                    <span>
+                      {quote.items.length}{' '}
+                      {quote.items.length === 1 ? 'item' : 'items'}
+                    </span>
                     {breakdownOpen ? (
                       <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                     ) : (
@@ -1118,13 +1123,13 @@ export function BookPage() {
               {selectedSlot && (
                 <div className="hidden lg:block space-y-1 border-t border-white/[0.06] pt-2.5 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-muted">Master</span>
+                    <span className="text-muted">Watchmaker</span>
                     <span className="text-text font-medium">
                       {selectedWatchmaker?.name}
                     </span>
                   </div>
                   <div className="flex justify-between font-mono tabular-nums">
-                    <span className="text-muted">Intake</span>
+                    <span className="text-muted">Drop-off</span>
                     <span className="text-text">
                       {formatUtcDateTime(selectedSlot.startsAt)}
                     </span>

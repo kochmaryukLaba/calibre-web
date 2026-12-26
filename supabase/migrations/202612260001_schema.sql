@@ -55,7 +55,7 @@ INSERT INTO public.zones (id, name, layer_order, complexity) VALUES
   ('case_bracelet', 'Case & Bracelet', 5, 105);
 
 INSERT INTO public.services (id, name, short_description, scope, zones, base_price, base_minutes, min_price) VALUES
-  ('overhaul', 'Full Mechanical Overhaul', 'Complete disassembly, ultrasonic wash, Moebius lubrication & 5-position regulation.', 'zone', ARRAY['movement'], 280, 160, 350),
+  ('overhaul', 'Full Mechanical Overhaul', 'Complete disassembly, ultrasonic wash, fresh lubrication & 5-position regulation.', 'zone', ARRAY['movement'], 280, 160, 350),
   ('regulation', 'Timing Regulation & Demagnetization', 'Demagnetization, beat-error correction & precision rate adjustment.', 'zone', ARRAY['movement'], 60, 35, 95),
   ('crystal_replace', 'Sapphire Crystal Replacement', 'Anti-reflective sapphire glass replacement with fresh crystal gasket.', 'zone', ARRAY['crystal'], 180, 60, 180),
   ('bezel_service', 'Bezel & Crown Service', 'Click-spring alignment, crown tube inspection & tactile torque calibration.', 'zone', ARRAY['bezel'], 120, 50, 120),

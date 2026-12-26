@@ -28,23 +28,23 @@ import { BookingChange } from '../components/track/BookingChange.tsx';
 import { WorkApproval } from '../components/track/WorkApproval.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { StatusBadge } from '../components/ui/StatusBadge.tsx';
-import { Button } from '../components/ui/Button.tsx';
+import { Button, LinkButton } from '../components/ui/Button.tsx';
 
 const STAGE_NOTES: Record<OrderStatus, string> = {
   received:
-    'Logged into the vault safe with macro intake inspection awaiting watchmaker bench assignment.',
+    'Your watch is logged, photographed and stored in the safe until its bench time.',
   diagnostics:
-    'Baseline Witschi timegrapher trace, amplitude measurement, and caseback inspection underway.',
+    'The watchmaker is measuring how it runs and checking the case and movement.',
   in_service:
-    'Calibre disassembled to the mainplate; ultrasonic bath, jewel lubrication, and case work in progress.',
+    'The movement is apart. Parts are being cleaned, oiled and refitted.',
   timing_test:
-    'Reassembled calibre undergoing 5-position chronometer stability & 10 ATM pressure verification.',
+    'The watch is back together and being timed in five positions and pressure tested.',
   ready:
-    'Final timing tolerance passed. Chronometer Passport issued and timepiece ready for handoff.',
+    'All tests passed. The service passport is ready and you can collect your watch.',
   delivered:
-    'Delivered to owner with active 24-month international mechanical service warranty.',
+    'Your watch is back with you, with a 24-month service warranty.',
   cancelled:
-    'This service order was cancelled prior to bench completion.',
+    'This order was cancelled before the work was finished.',
 };
 
 const MARK_KIND_LABELS: Record<string, string> = {
@@ -122,7 +122,7 @@ export function TrackOrderPage() {
   const currentStageIdx = matchedOrder
     ? BOARD_STATUSES.indexOf(matchedOrder.status)
     : -1;
-  const coscPassed =
+  const timingPassed =
     afterTiming !== undefined &&
     Math.abs(afterTiming.rateSpd) <= 5 &&
     afterTiming.beatErrorMs <= 0.6;
@@ -133,16 +133,15 @@ export function TrackOrderPage() {
       <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-xl">
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-brass">
-            Live Atelier Telemetry
+            Live from the bench
           </p>
           <h1 className="mt-2 font-display text-3xl font-semibold text-text sm:text-5xl">
-            Track Your Timepiece
+            Track Your Watch
           </h1>
           <p className="mt-2.5 text-sm text-muted">
             Enter your service order number (e.g.{' '}
-            <code className="font-mono text-brass">CS-1035</code>) to inspect
-            real-time bench progress, 2D intake defect pins, and Witschi
-            timegrapher readings synced directly from the workshop.
+            <code className="font-mono text-brass">CS-1035</code>) to see
+            what is done, what comes next and how accurately the watch runs.
           </p>
           <Link
             to="/history"
@@ -180,7 +179,7 @@ export function TrackOrderPage() {
       {sampleOrders.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-mono text-[11px] uppercase tracking-wider text-muted mr-1">
-            Demo session orders:
+            Try a demo order:
           </span>
           {sampleOrders.map((ord) => {
             const active = matchedOrder?.id === ord.id;
@@ -189,7 +188,7 @@ export function TrackOrderPage() {
                 key={ord.id}
                 type="button"
                 onClick={() => selectSample(ord.number)}
-                className={`inline-flex items-center gap-2 rounded-[6px] border px-3 py-1.5 text-xs transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-2 rounded-[6px] border px-3 py-3 lg:py-1.5 text-xs transition-colors cursor-pointer ${
                   active
                     ? 'border-brass bg-brass text-bg font-medium'
                     : 'border-line bg-surface text-muted hover:border-brass/50 hover:text-text'
@@ -236,10 +235,10 @@ export function TrackOrderPage() {
                     {matchedOrder.number}
                   </span>
                   <StatusBadge status={matchedOrder.status} />
-                  {coscPassed && (
+                  {timingPassed && (
                     <span className="inline-flex items-center gap-1 rounded-[6px] border border-status-ready/35 bg-status-ready/10 px-2 py-0.5 font-mono text-[11px] text-status-ready">
                       <Award className="h-3 w-3" aria-hidden="true" />
-                      COSC Certified
+                      Timing test passed
                     </span>
                   )}
                 </div>
@@ -270,18 +269,14 @@ export function TrackOrderPage() {
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
-                <Link to={`/passport/${matchedOrder.id}`}>
-                  <Button variant="primary" size="sm" className="h-10 px-4">
+                <LinkButton to={`/passport/${matchedOrder.id}`} variant="primary" size="sm" className="h-10 px-4">
                     <FileText className="h-4 w-4" aria-hidden="true" />
                     Chronometer Passport
-                  </Button>
-                </Link>
-                <Link to={`/workshop?order=${matchedOrder.id}`}>
-                  <Button variant="secondary" size="sm" className="h-10 px-3.5">
+                  </LinkButton>
+                <LinkButton to={`/workshop?order=${matchedOrder.id}`} variant="secondary" size="sm" className="h-10 px-3.5">
                     Open in Workshop CRM
                     <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Button>
-                </Link>
+                  </LinkButton>
               </div>
             </div>
 
@@ -306,7 +301,7 @@ export function TrackOrderPage() {
                               : 'border-line/70 bg-bg/50 opacity-60'
                         }`}
                       >
-                        <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider">
+                        <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-wider">
                           <span
                             className={
                               current
@@ -477,10 +472,10 @@ export function TrackOrderPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <h3 className="text-sm font-semibold text-text">
-                      Witschi Timegrapher Telemetry
+                      Timing Test
                     </h3>
                     <p className="text-xs text-muted">
-                      Baseline intake vs post-regulation chronometer test.
+                      How the watch ran when it arrived and after the work.
                     </p>
                   </div>
                   {afterTiming ? (
@@ -496,7 +491,7 @@ export function TrackOrderPage() {
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left font-mono text-xs tabular-nums">
-                    <thead className="border-b border-line text-[10px] uppercase tracking-wider text-muted">
+                    <thead className="border-b border-line text-[11px] uppercase tracking-wider text-muted">
                       <tr>
                         <th className="py-2 pr-3">Stage</th>
                         <th className="py-2 px-2">Rate</th>
@@ -531,7 +526,7 @@ export function TrackOrderPage() {
                       </tr>
                       <tr>
                         <td className="py-2.5 pr-3 text-brass font-medium">
-                          After Overhaul
+                          After Service
                         </td>
                         <td className="py-2.5 px-2 text-status-ready font-semibold">
                           {afterTiming
@@ -557,7 +552,7 @@ export function TrackOrderPage() {
 
               <Panel className="p-5 space-y-3">
                 <div className="text-xs font-semibold uppercase tracking-wider text-muted">
-                  Authorized Service Operations
+                  Agreed work
                 </div>
                 <ul className="divide-y divide-line/70 text-sm">
                   {matchedOrder.items.map((item) => (
@@ -576,7 +571,7 @@ export function TrackOrderPage() {
 
                 {matchedOrder.discountPct > 0 && (
                   <div className="flex items-center justify-between border-t border-line/60 pt-2 text-xs text-muted">
-                    <span>Atelier Courtesy ({matchedOrder.discountPct}%)</span>
+                    <span>Package discount ({matchedOrder.discountPct}%)</span>
                     <span className="font-mono tabular-nums">
                       -{formatCurrency(matchedOrder.subtotal - matchedOrder.total)}
                     </span>

@@ -65,7 +65,7 @@
     {
       "id": "overhaul",
       "name": "Full Mechanical Overhaul",
-      "shortDescription": "Complete disassembly, ultrasonic wash, Moebius lubrication & 5-position regulation.",
+      "shortDescription": "Complete disassembly, ultrasonic wash, fresh lubrication & 5-position regulation.",
       "scope": "zone",
       "zones": ["movement"],
       "basePrice": 280,

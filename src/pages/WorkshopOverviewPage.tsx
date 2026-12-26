@@ -68,8 +68,7 @@ export function WorkshopOverviewPage() {
             Workshop Overview
           </h1>
           <p className="mt-1 text-xs text-muted">
-            Live studio telemetry computed in UTC from delivered and scheduled
-            bench work.
+            Revenue and workload from delivered and scheduled orders, in UTC.
           </p>
         </div>
 

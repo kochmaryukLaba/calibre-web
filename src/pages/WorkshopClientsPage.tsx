@@ -4,9 +4,54 @@ import { ChevronDown, ChevronRight, Download, Search } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import { buildClientsCsv, triggerCsvDownload } from '../domain/csvExport.ts';
 import { formatCurrency, formatUtcDate } from '../domain/format.ts';
+import type { OrderView } from '../domain/types.ts';
 import { Panel } from '../components/ui/Panel.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { StatusBadge } from '../components/ui/StatusBadge.tsx';
+
+function ClientOrders({ orders }: { orders: OrderView[] }) {
+  return (
+    <div className="space-y-2">
+      {orders.map((ord) => (
+        <div
+          key={ord.id}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-line bg-surface px-3.5 py-2.5 text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="font-mono font-semibold text-brass tabular-nums">
+              {ord.number}
+            </span>
+            <StatusBadge status={ord.status} />
+            <span className="text-text font-medium">
+              {ord.watch.brand} {ord.watch.model}
+            </span>
+            <span className="font-mono text-muted tabular-nums">
+              {formatUtcDate(ord.startsAt)}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <span className="font-mono text-text tabular-nums">
+              {formatCurrency(ord.total)}
+            </span>
+            <Link
+              to={`/passport/${ord.id}`}
+              className="py-3 font-medium text-muted hover:text-brass lg:py-0"
+            >
+              Passport
+            </Link>
+            <Link
+              to={`/workshop?order=${ord.id}`}
+              className="py-3 font-medium text-brass hover:underline lg:py-0"
+            >
+              Open order
+            </Link>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function WorkshopClientsPage() {
   const { snapshot, orders, loading, error } = useData();
@@ -66,8 +111,7 @@ export function WorkshopClientsPage() {
             Clients ({rows.length})
           </h1>
           <p className="mt-0.5 text-xs text-muted">
-            Search by client name, phone, watch brand, or reference. Click any
-            row to expand order history.
+            Open a client to see every order.
           </p>
         </div>
 
@@ -83,7 +127,7 @@ export function WorkshopClientsPage() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search name, phone, brand, ref…"
               aria-label="Search clients"
-              className="w-full rounded-[6px] border border-line bg-raised pl-8 pr-3 py-2 text-xs text-text placeholder:text-muted"
+              className="w-full rounded-[6px] border border-line bg-raised pl-8 pr-3 py-3 lg:py-2 text-xs text-text placeholder:text-muted"
             />
           </div>
 
@@ -115,7 +159,53 @@ export function WorkshopClientsPage() {
           No clients match &ldquo;{query}&rdquo;.
         </Panel>
       ) : (
-        <Panel className="overflow-x-auto">
+        <>
+        <ul className="space-y-2.5 md:hidden">
+          {rows.map(({ client, watches, clientOrders, totalSpend }) => {
+            const expanded = expandedClientId === client.id;
+            return (
+              <li key={client.id}>
+                <Panel className="p-4">
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    onClick={() =>
+                      setExpandedClientId(expanded ? null : client.id)
+                    }
+                    className="flex w-full cursor-pointer items-start justify-between gap-3 text-left"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm font-medium text-text">
+                        {client.name}
+                      </span>
+                      <span className="mt-0.5 block font-mono text-xs text-muted tabular-nums">
+                        {client.phone}
+                      </span>
+                      <span className="mt-1.5 block text-xs text-muted">
+                        {watches.map((w) => `${w.brand} ${w.model}`).join(', ')}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right font-mono text-xs tabular-nums">
+                      <span className="block text-sm text-brass">
+                        {formatCurrency(totalSpend)}
+                      </span>
+                      <span className="mt-0.5 block text-muted">
+                        {clientOrders.length}{' '}
+                        {clientOrders.length === 1 ? 'order' : 'orders'}
+                      </span>
+                    </span>
+                  </button>
+                  {expanded && (
+                    <div className="mt-3 border-t border-line pt-3">
+                      <ClientOrders orders={clientOrders} />
+                    </div>
+                  )}
+                </Panel>
+              </li>
+            );
+          })}
+        </ul>
+        <Panel className="hidden overflow-x-auto md:block">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-line bg-raised/60 text-xs uppercase tracking-wider text-muted">
               <tr>
@@ -139,11 +229,18 @@ export function WorkshopClientsPage() {
                       className="cursor-pointer transition-colors hover:bg-raised/45"
                     >
                       <td className="px-3 py-3 text-muted">
-                        {expanded ? (
-                          <ChevronDown className="h-4 w-4 text-brass" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4" />
-                        )}
+                        <button
+                          type="button"
+                          aria-expanded={expanded}
+                          aria-label={`Orders of ${client.name}`}
+                          className="block cursor-pointer rounded"
+                        >
+                          {expanded ? (
+                            <ChevronDown className="h-4 w-4 text-brass" aria-hidden="true" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                          )}
+                        </button>
                       </td>
                       <td className="px-4 py-3 font-medium text-text whitespace-nowrap">
                         {client.name}
@@ -171,47 +268,9 @@ export function WorkshopClientsPage() {
                       <tr className="bg-bg/70">
                         <td colSpan={6} className="px-6 py-4">
                           <div className="text-[11px] font-medium uppercase tracking-wider text-muted mb-2">
-                            Service History ({clientOrders.length})
+                            Orders ({clientOrders.length})
                           </div>
-                          <div className="space-y-2">
-                            {clientOrders.map((ord) => (
-                              <div
-                                key={ord.id}
-                                className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-line bg-surface px-3.5 py-2.5 text-xs"
-                              >
-                                <div className="flex flex-wrap items-center gap-2.5">
-                                  <span className="font-mono font-semibold text-brass tabular-nums">
-                                    {ord.number}
-                                  </span>
-                                  <StatusBadge status={ord.status} />
-                                  <span className="text-text font-medium">
-                                    {ord.watch.brand} {ord.watch.model}
-                                  </span>
-                                  <span className="font-mono text-muted tabular-nums">
-                                    {formatUtcDate(ord.startsAt)}
-                                  </span>
-                                </div>
-
-                                <div className="flex items-center gap-4">
-                                  <span className="font-mono text-text tabular-nums">
-                                    {formatCurrency(ord.total)}
-                                  </span>
-                                  <Link
-                                    to={`/passport/${ord.id}`}
-                                    className="font-medium text-muted hover:text-brass"
-                                  >
-                                    Passport
-                                  </Link>
-                                  <Link
-                                    to={`/workshop?order=${ord.id}`}
-                                    className="font-medium text-brass hover:underline"
-                                  >
-                                    Open order
-                                  </Link>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
+                          <ClientOrders orders={clientOrders} />
                         </td>
                       </tr>
                     )}
@@ -221,6 +280,7 @@ export function WorkshopClientsPage() {
             </tbody>
           </table>
         </Panel>
+        </>
       )}
     </div>
   );

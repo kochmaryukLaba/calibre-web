@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { ArrowRight, CheckCircle2, FileText, Radar } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import {
@@ -7,7 +7,7 @@ import {
   formatUtcDateTime,
 } from '../domain/format.ts';
 import { Panel } from '../components/ui/Panel.tsx';
-import { Button } from '../components/ui/Button.tsx';
+import { LinkButton } from '../components/ui/Button.tsx';
 import { StatusBadge } from '../components/ui/StatusBadge.tsx';
 
 export function BookingConfirmedPage() {
@@ -29,11 +29,9 @@ export function BookingConfirmedPage() {
         <p className="text-sm text-muted">
           This order may have been cleared after a demo reset.
         </p>
-        <Link to="/book">
-          <Button variant="secondary" size="sm">
+        <LinkButton to="/book" variant="secondary" size="sm">
             Back to Booking
-          </Button>
-        </Link>
+          </LinkButton>
       </Panel>
     );
   }
@@ -66,17 +64,17 @@ export function BookingConfirmedPage() {
           <dd className="mt-0.5 text-text">{order.client.name}</dd>
         </div>
         <div>
-          <dt className="text-xs text-muted">Assigned Watchmaker</dt>
+          <dt className="text-xs text-muted">Watchmaker</dt>
           <dd className="mt-0.5 text-text">{order.watchmaker.name}</dd>
         </div>
         <div>
-          <dt className="text-xs text-muted">Scheduled Intake</dt>
+          <dt className="text-xs text-muted">Drop-off</dt>
           <dd className="mt-0.5 font-mono text-xs text-text tabular-nums">
             {formatUtcDateTime(order.startsAt)}
           </dd>
         </div>
         <div>
-          <dt className="text-xs text-muted">Estimated Completion</dt>
+          <dt className="text-xs text-muted">Ready by</dt>
           <dd className="mt-0.5 font-mono text-xs text-brass tabular-nums">
             {formatUtcDateTime(order.endsAt)} ({formatDuration(order.totalMinutes)})
           </dd>
@@ -122,25 +120,19 @@ export function BookingConfirmedPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2.5 pt-2">
-        <Link to={`/track?order=${order.number}`}>
-          <Button variant="primary">
+      <div className="flex flex-col gap-2.5 pt-2 sm:flex-row sm:flex-wrap">
+        <LinkButton to={`/track?order=${order.number}`} variant="primary">
             <Radar className="h-4 w-4" aria-hidden="true" />
-            Track Order Live
-          </Button>
-        </Link>
-        <Link to={`/passport/${order.id}`}>
-          <Button variant="secondary">
+            Track This Order
+          </LinkButton>
+        <LinkButton to={`/passport/${order.id}`} variant="secondary">
             <FileText className="h-4 w-4" aria-hidden="true" />
             Chronometer Passport
-          </Button>
-        </Link>
-        <Link to={`/workshop?order=${order.id}`}>
-          <Button variant="secondary">
-            Workshop CRM
+          </LinkButton>
+        <LinkButton to={`/workshop?order=${order.id}`} variant="secondary">
+            See It in the Workshop
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </Link>
+          </LinkButton>
       </div>
     </Panel>
   );

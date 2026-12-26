@@ -464,7 +464,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
               <span className="text-xs font-medium uppercase tracking-wider text-muted">
                 Intake Defect Marks ({order.intakeMarks.length})
               </span>
-              <span className="font-mono text-[10px] text-brass">
+              <span className="font-mono text-[11px] text-brass">
                 Click schematic to place pin
               </span>
             </div>
@@ -534,7 +534,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
           <div className="space-y-3 rounded-[10px] border border-white/[0.06] bg-bg/60 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium uppercase tracking-wider text-muted">
-                Timegrapher Telemetry (Before / After)
+                Timing test, before and after
               </span>
               <span className="text-xs text-status-ready">
                 {timingMessage ?? ''}
@@ -543,7 +543,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
 
             <div className="overflow-x-auto">
               <table className="w-full text-left font-mono text-xs tabular-nums">
-                <thead className="border-b border-white/[0.06] text-[10px] uppercase tracking-wider text-muted">
+                <thead className="border-b border-white/[0.06] text-[11px] uppercase tracking-wider text-muted">
                   <tr>
                     <th className="py-2 pr-2">Stage</th>
                     <th className="py-2 px-1">Rate (s/d)</th>

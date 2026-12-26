@@ -19,7 +19,7 @@ import {
 } from '../domain/format.ts';
 import { WatchSchematic2D } from '../components/watch/WatchSchematic2D.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
-import { Button } from '../components/ui/Button.tsx';
+import { Button, LinkButton } from '../components/ui/Button.tsx';
 
 export function ChronometerPassportPage() {
   const { id } = useParams();
@@ -46,11 +46,9 @@ export function ChronometerPassportPage() {
           <p className="text-sm text-muted">
             This service record may have been cleared after a demo reset.
           </p>
-          <Link to="/track">
-            <Button variant="secondary" size="sm">
+          <LinkButton to="/track" variant="secondary" size="sm">
               Open Order Tracker
-            </Button>
-          </Link>
+            </LinkButton>
         </Panel>
       </div>
     );
@@ -62,7 +60,7 @@ export function ChronometerPassportPage() {
     catalog.watchClasses.find((w) => w.id === order.watch.watchClass) ??
     catalog.watchClasses[0];
 
-  const coscCertified =
+  const withinTolerance =
     after !== undefined &&
     Math.abs(after.rateSpd) <= 5 &&
     after.beatErrorMs <= 0.6;
@@ -91,12 +89,10 @@ export function ChronometerPassportPage() {
       {/* Screen Toolbar (hidden when printing to PDF) */}
       <div className="no-print flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link to={`/track?order=${order.number}`}>
-            <Button variant="ghost" size="sm">
+          <LinkButton to={`/track?order=${order.number}`} variant="ghost" size="sm">
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Back to Tracker
-            </Button>
-          </Link>
+            </LinkButton>
           <Link
             to={`/workshop?order=${order.id}`}
             className="font-mono text-xs text-muted hover:text-brass"
@@ -130,7 +126,7 @@ export function ChronometerPassportPage() {
         </div>
       </div>
 
-      {/* Official Swiss Horological Service Passport Document */}
+      {/* Printable service passport */}
       <article
         aria-label="Chronometer Service Passport"
         className="passport-sheet relative overflow-hidden rounded-[12px] border border-brass/55 bg-surface p-6 sm:p-10 shadow-2xl space-y-8"
@@ -142,7 +138,7 @@ export function ChronometerPassportPage() {
               <span className="font-display text-2xl font-semibold tracking-[0.18em] text-brass">
                 CALIBRE STUDIO
               </span>
-              <span className="rounded border border-brass/40 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-muted">
+              <span className="rounded border border-brass/40 px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-muted">
                 Demo Project
               </span>
             </div>
@@ -150,7 +146,7 @@ export function ChronometerPassportPage() {
               Chronometer Service Passport
             </h1>
             <p className="mt-1 font-mono text-xs text-muted">
-              5-Position Timing &amp; Mechanical Overhaul Record · UTC Standard
+              Work done, timing in five positions and warranty
             </p>
           </div>
 
@@ -168,7 +164,7 @@ export function ChronometerPassportPage() {
               </span>
             </div>
             <div className="text-muted tabular-nums">
-              Issued:{' '}
+              {order.deliveredAt ? 'Issued' : 'Expected'}:{' '}
               {formatUtcDate(order.deliveredAt ?? order.endsAt)}
             </div>
           </div>
@@ -177,19 +173,19 @@ export function ChronometerPassportPage() {
         {/* Section 1: Timepiece & Ownership Dossier */}
         <div className="grid gap-4 rounded-[8px] border border-line bg-bg/55 p-4 sm:grid-cols-4 text-xs">
           <div>
-            <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
-              Manufacture &amp; Model
+            <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
+              Watch
             </div>
             <div className="mt-1 text-sm font-semibold text-text">
               {order.watch.brand} {order.watch.model}
             </div>
             <div className="mt-0.5 font-mono text-muted">
-              {order.watch.reference || 'Unmarked Vintage Ref.'}
+              {order.watch.reference || 'No reference'}
             </div>
           </div>
           <div>
-            <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
-              Calibre Architecture
+            <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
+              Type
             </div>
             <div className="mt-1 font-medium text-text">
               {watchClassMeta.name}
@@ -199,8 +195,8 @@ export function ChronometerPassportPage() {
             </div>
           </div>
           <div>
-            <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
-              Registered Owner
+            <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
+              Owner
             </div>
             <div className="mt-1 font-medium text-text">{order.client.name}</div>
             <div className="mt-0.5 font-mono text-muted tabular-nums">
@@ -208,8 +204,8 @@ export function ChronometerPassportPage() {
             </div>
           </div>
           <div>
-            <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
-              Certifying Watchmaker
+            <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
+              Watchmaker
             </div>
             <div className="mt-1 font-medium text-text">
               {order.watchmaker.name}
@@ -222,31 +218,31 @@ export function ChronometerPassportPage() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.15em] text-brass">
-              01 · Witschi Chronoscope Timing &amp; Pressure Verification
+              01 · Timing and pressure test
             </h2>
-            {coscCertified ? (
+            {withinTolerance ? (
               <span className="inline-flex items-center gap-1.5 rounded-[6px] border border-status-ready/40 bg-status-ready/10 px-2.5 py-1 font-mono text-[11px] font-medium text-status-ready">
                 <Award className="h-3.5 w-3.5" aria-hidden="true" />
-                COSC -4/+6 s/day Tolerance Passed
+                Within -4/+6 s/day
               </span>
             ) : (
               <span className="font-mono text-[11px] text-muted">
                 {after
-                  ? 'Standard Mechanical Regulation'
-                  : 'Final Post-Service Timing Pending'}
+                  ? 'Regulated'
+                  : 'Final test pending'}
               </span>
             )}
           </div>
 
           <div className="overflow-x-auto rounded-[8px] border border-line">
             <table className="w-full text-left font-mono text-xs tabular-nums">
-              <thead className="border-b border-line bg-raised/60 text-[10px] uppercase tracking-wider text-muted">
+              <thead className="border-b border-line bg-raised/60 text-[11px] uppercase tracking-wider text-muted">
                 <tr>
                   <th className="px-4 py-2.5">Parameter</th>
-                  <th className="px-4 py-2.5">Intake Baseline</th>
+                  <th className="px-4 py-2.5">On arrival</th>
                   <th className="px-4 py-2.5">After Service</th>
-                  <th className="px-4 py-2.5">Improvement / Delta</th>
-                  <th className="px-4 py-2.5 text-right">Atelier Tolerance</th>
+                  <th className="px-4 py-2.5">Change</th>
+                  <th className="px-4 py-2.5 text-right">Target</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/70">
@@ -262,7 +258,7 @@ export function ChronometerPassportPage() {
                   </td>
                   <td className="px-4 py-2.5 text-brass">
                     {rateDelta !== null
-                      ? `${rateDelta >= 0 ? '-' : '+'}${Math.abs(rateDelta).toFixed(1)} s/d drift`
+                      ? `${rateDelta >= 0 ? '-' : '+'}${Math.abs(rateDelta).toFixed(1)} s/day`
                       : '—'}
                   </td>
                   <td className="px-4 py-2.5 text-right text-muted">
@@ -335,7 +331,7 @@ export function ChronometerPassportPage() {
         <div className="grid gap-6 md:grid-cols-2">
           <div className="space-y-2.5">
             <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.15em] text-brass">
-              02 · Intake Assembly &amp; Defect Record
+              02 · Condition on arrival
             </h2>
             <div className="rounded-[8px] border border-line bg-bg/60 p-3">
               <WatchSchematic2D
@@ -350,15 +346,15 @@ export function ChronometerPassportPage() {
             </div>
             <p className="text-[11px] text-muted">
               {order.intakeMarks.length > 0
-                ? `${order.intakeMarks.length} intake defect pin(s) logged prior to case opening.`
-                : 'Zero external case or crystal impact marks recorded at intake.'}
+                ? `${order.intakeMarks.length} ${order.intakeMarks.length === 1 ? 'mark' : 'marks'} recorded before the case was opened.`
+                : 'No marks on the case or crystal.'}
             </p>
           </div>
 
           <div className="flex flex-col justify-between space-y-4">
             <div className="space-y-2.5">
               <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.15em] text-brass">
-                03 · Executed Horological Operations
+                03 · Work done
               </h2>
               <ul className="divide-y divide-line rounded-[8px] border border-line bg-bg/55 px-4 py-1 text-xs">
                 {order.items.map((item) => (
@@ -379,7 +375,7 @@ export function ChronometerPassportPage() {
 
               <div className="flex items-center justify-between px-1 pt-1 text-xs">
                 <span className="text-muted">
-                  Total Bench Time: {formatDuration(order.totalMinutes)}
+                  Bench time: {formatDuration(order.totalMinutes)}
                 </span>
                 <span className="font-mono text-base font-semibold text-brass tabular-nums">
                   Total: {formatCurrency(order.total)}
@@ -396,7 +392,7 @@ export function ChronometerPassportPage() {
                 />
                 <div className="text-xs">
                   <div className="font-semibold text-text">
-                    24-Month International Mechanical Warranty
+                    24-month service warranty
                   </div>
                   <p className="mt-0.5 text-muted leading-relaxed">
                     Valid through{' '}
@@ -408,7 +404,7 @@ export function ChronometerPassportPage() {
                         ).toISOString(),
                       )}
                     </span>
-                    . Covers movement regulation, Moebius lubrication stability,
+                    . Covers timing, lubrication,
                     and replaced gaskets under normal wear.
                   </p>
                 </div>
@@ -419,12 +415,12 @@ export function ChronometerPassportPage() {
                   <div className="font-display text-xl italic text-brass">
                     {order.watchmaker.name}
                   </div>
-                  <div className="font-mono text-[10px] uppercase tracking-wider text-muted">
-                    Master Watchmaker Signature
+                  <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
+                    Watchmaker
                   </div>
                 </div>
-                <div className="text-right font-mono text-[10px] text-muted tabular-nums">
-                  <div>CALIBRE STUDIO · GENÈVE PROTOCOL</div>
+                <div className="text-right font-mono text-[11px] text-muted tabular-nums">
+                  <div>CALIBRE STUDIO · DEMO PROJECT</div>
                   <div>VERIFY: {certCode}</div>
                 </div>
               </div>

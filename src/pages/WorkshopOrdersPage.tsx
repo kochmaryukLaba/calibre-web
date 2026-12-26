@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useSearchParams } from 'react-router';
 import {
   DndContext,
   DragOverlay,
@@ -31,7 +31,7 @@ import {
 } from '../domain/format.ts';
 import { Panel } from '../components/ui/Panel.tsx';
 import { StatusBadge } from '../components/ui/StatusBadge.tsx';
-import { Button } from '../components/ui/Button.tsx';
+import { Button, LinkButton } from '../components/ui/Button.tsx';
 import { OrderDrawer } from '../components/workshop/OrderDrawer.tsx';
 
 const COLUMN_ACCENT: Record<OrderStatus, string> = {
@@ -80,8 +80,9 @@ function OrderCardContent({
               {order.number}
             </span>
             {order.intakeMarks.length > 0 && (
-              <span className="rounded bg-status-cancelled/15 px-1.5 py-0.5 font-mono text-[10px] text-status-cancelled">
-                {order.intakeMarks.length} mark
+              <span className="rounded bg-status-cancelled/15 px-1.5 py-0.5 font-mono text-[11px] text-status-cancelled">
+                {order.intakeMarks.length}{' '}
+                {order.intakeMarks.length === 1 ? 'mark' : 'marks'}
               </span>
             )}
           </div>
@@ -99,7 +100,7 @@ function OrderCardContent({
           <div className="mt-1 text-sm font-medium text-text leading-snug">
             {order.watch.brand} {order.watch.model}
           </div>
-          <div className="mt-0.5 text-xs text-muted truncate">
+          <div className="mt-0.5 text-xs leading-snug text-muted">
             {order.client.name} · {order.watchmaker.name.split(' ')[0]}
           </div>
         </button>
@@ -144,7 +145,7 @@ function OrderCardContent({
             aria-label={`Change status for ${order.number}`}
             value={order.status}
             onChange={(e) => onStatusChange(e.target.value as OrderStatus)}
-            className="w-full rounded-[5px] border border-line bg-bg px-2 py-1 text-[11px] text-muted hover:border-brass/50 hover:text-text cursor-pointer"
+            className="w-full rounded-[5px] border border-line bg-bg px-2 py-2.5 lg:py-1 text-[11px] text-muted hover:border-brass/50 hover:text-text cursor-pointer"
           >
             {[...BOARD_STATUSES, 'cancelled' as const].map((st) => (
               <option
@@ -152,7 +153,8 @@ function OrderCardContent({
                 value={st}
                 disabled={!canTransitionStatus(order.status, st)}
               >
-                Move to: {ORDER_STATUS_LABELS[st]}
+                {st === order.status ? 'Stage: ' : 'Move to '}
+                {ORDER_STATUS_LABELS[st]}
               </option>
             ))}
           </select>
@@ -386,19 +388,21 @@ export function WorkshopOrdersPage() {
   return (
     <div className="space-y-5">
       {/* Toolbar */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="font-display text-3xl font-semibold text-text">
             Workshop Board
           </h1>
           <p className="mt-0.5 text-xs text-muted">
-            Drag cards between columns or use the status menu. Click any order
-            for intake marks &amp; timegrapher telemetry.
+            <span className="hidden lg:inline">
+              Drag a card to its next stage.{' '}
+            </span>
+            Open a card for details.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="relative flex-1 sm:flex-initial">
+        <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0 lg:flex-nowrap">
+          <div className="relative w-full sm:w-auto">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
               aria-hidden="true"
@@ -409,7 +413,7 @@ export function WorkshopOrdersPage() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter order, client, watch…"
               aria-label="Filter workshop orders"
-              className="w-full sm:w-52 rounded-[6px] border border-line bg-raised pl-8 pr-3 py-1.5 text-xs text-text placeholder:text-muted"
+              className="w-full sm:w-52 rounded-[6px] border border-line bg-raised pl-8 pr-3 py-3 lg:py-1.5 text-xs text-text placeholder:text-muted"
             />
           </div>
 
@@ -419,9 +423,9 @@ export function WorkshopOrdersPage() {
               setClassFilter(e.target.value as 'all' | WatchClassId)
             }
             aria-label="Filter by watch class"
-            className="rounded-[6px] border border-line bg-raised px-2.5 py-1.5 text-xs text-text cursor-pointer"
+            className="rounded-[6px] border border-line bg-raised px-2.5 py-3 lg:py-1.5 text-xs text-text cursor-pointer"
           >
-            <option value="all">All Calibre Classes</option>
+            <option value="all">All watch types</option>
             {catalog.watchClasses.map((wc) => (
               <option key={wc.id} value={wc.id}>
                 {wc.name}
@@ -449,12 +453,10 @@ export function WorkshopOrdersPage() {
             Export CSV
           </Button>
 
-          <Link to="/book">
-            <Button variant="primary" size="sm">
+          <LinkButton to="/book" variant="primary" size="sm">
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               New Order
-            </Button>
-          </Link>
+            </LinkButton>
         </div>
       </div>
 
@@ -490,7 +492,7 @@ export function WorkshopOrdersPage() {
                 <div className="text-xs font-semibold text-brass">
                   {count} active
                 </div>
-                <div className="text-[10px] text-muted">
+                <div className="text-[11px] text-muted">
                   {formatDuration(minutes)} · {formatCurrency(value)}
                 </div>
               </div>
@@ -524,7 +526,7 @@ export function WorkshopOrdersPage() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setMobileStatus(status)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-[6px] border px-3 py-3 text-xs font-medium transition-colors cursor-pointer ${
                   active
                     ? 'border-brass bg-brass text-bg'
                     : 'border-line bg-surface text-muted'
@@ -599,8 +601,11 @@ export function WorkshopOrdersPage() {
         <div className="flex items-center gap-2 text-xs text-muted">
           <StatusBadge status="cancelled" />
           <span>
-            {orders.filter((o) => o.status === 'cancelled').length} cancelled
-            order(s) hidden.
+            {orders.filter((o) => o.status === 'cancelled').length} cancelled{' '}
+            {orders.filter((o) => o.status === 'cancelled').length === 1
+              ? 'order'
+              : 'orders'}{' '}
+            hidden.
           </span>
         </div>
       )}
