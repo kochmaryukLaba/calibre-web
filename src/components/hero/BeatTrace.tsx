@@ -57,7 +57,7 @@ export function BeatTrace({
 
       ctx.clearRect(0, 0, w, h);
 
-      // Beat trace dots (Witschi Chronoscope style)
+      // Beat trace dots (as on a timegrapher)
       const count = 46;
       const stepX = w / count;
 

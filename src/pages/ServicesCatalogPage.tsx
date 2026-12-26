@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
 import { ArrowRight, Check, Layers, Plus, Sparkles } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import {
@@ -19,7 +18,7 @@ import { SymptomDiagnosticSection } from '../components/home/SymptomDiagnosticSe
 import { WatchSchematic2D } from '../components/watch/WatchSchematic2D.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { RollingMoney } from '../components/ui/RollingMoney.tsx';
-import { Button } from '../components/ui/Button.tsx';
+import { LinkButton } from '../components/ui/Button.tsx';
 
 type ZoneFilter = 'all' | ZoneId | 'watch';
 
@@ -116,9 +115,9 @@ export function ServicesCatalogPage() {
   )}`;
 
   const filterChips: ReadonlyArray<{ id: ZoneFilter; label: string }> = [
-    { id: 'all', label: 'All Operations (8)' },
+    { id: 'all', label: `All (${catalog.services.length})` },
     ...catalog.zones.map((z) => ({ id: z.id as ZoneFilter, label: z.name })),
-    { id: 'watch', label: 'Whole-Watch Bench' },
+    { id: 'watch', label: 'Whole watch' },
   ];
 
   return (
@@ -127,22 +126,21 @@ export function ServicesCatalogPage() {
       <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div className="max-w-2xl">
           <p className="font-mono text-xs uppercase tracking-[0.18em] text-brass">
-            Atelier Service Tariff · USD
+            Prices in USD
           </p>
           <h1 className="mt-2 font-display text-3xl font-semibold text-text sm:text-5xl">
-            Horological Service Catalog
+            Services and Prices
           </h1>
           <p className="mt-2.5 text-sm text-muted">
-            Every operation scales transparently by calibre complexity and
-            assembly architecture. Build a custom bench scope below and transfer
-            it directly into 3D booking.
+            Pick your type of watch, then a package or single jobs. The price and
+            the time update as you choose.
           </p>
         </div>
 
         {/* Watch Class Switcher */}
         <div
           role="group"
-          aria-label="Calibre complexity class"
+          aria-label="Watch type"
           className="inline-flex flex-wrap rounded-[8px] border border-line bg-surface p-1 gap-1 self-start"
         >
           {catalog.watchClasses.map((wc) => {
@@ -153,7 +151,7 @@ export function ServicesCatalogPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setWatchClass(wc.id)}
-                className={`rounded-[6px] px-3.5 py-2 text-left transition-colors cursor-pointer ${
+                className={`rounded-[6px] px-3.5 py-2.5 lg:py-2 text-left transition-colors cursor-pointer ${
                   active
                     ? 'bg-brass text-bg font-medium'
                     : 'text-muted hover:text-text'
@@ -161,7 +159,7 @@ export function ServicesCatalogPage() {
               >
                 <span className="block text-xs font-semibold">{wc.name}</span>
                 <span
-                  className={`block font-mono text-[10px] ${
+                  className={`block font-mono text-[11px] ${
                     active ? 'text-bg/80' : 'text-muted'
                   }`}
                 >
@@ -184,8 +182,8 @@ export function ServicesCatalogPage() {
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-brass">
-                    Curated Package
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-brass">
+                    Package
                   </span>
                   <span className="font-mono text-xs text-muted tabular-nums">
                     {formatDuration(pkgQuote.totalMinutes)}
@@ -205,10 +203,10 @@ export function ServicesCatalogPage() {
                 <button
                   type="button"
                   onClick={() => applyPackage(pkg.id)}
-                  className="inline-flex items-center gap-1 rounded-[6px] border border-brass/45 px-2.5 py-1 text-xs font-medium text-brass hover:bg-brass hover:text-bg transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded-[6px] border border-brass/45 px-3 py-3 lg:py-1 text-xs font-medium text-brass hover:bg-brass hover:text-bg transition-colors cursor-pointer"
                 >
                   <Sparkles className="h-3 w-3" aria-hidden="true" />
-                  Load preset
+                  Choose
                 </button>
               </div>
             </Panel>
@@ -219,7 +217,7 @@ export function ServicesCatalogPage() {
       {/* Assembly Filter Bar */}
       <div
         role="tablist"
-        aria-label="Filter operations by watch assembly"
+        aria-label="Filter services by part of the watch"
         className="flex flex-wrap gap-1.5 border-b border-line pb-4"
       >
         {filterChips.map((chip) => {
@@ -231,7 +229,7 @@ export function ServicesCatalogPage() {
               role="tab"
               aria-selected={active}
               onClick={() => setZoneFilter(chip.id)}
-              className={`rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+              className={`rounded-[6px] border px-3 py-3 lg:py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                 active
                   ? 'border-brass bg-brass text-bg'
                   : 'border-line bg-surface text-muted hover:border-brass/45 hover:text-text'
@@ -260,12 +258,12 @@ export function ServicesCatalogPage() {
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                   <div className="space-y-1.5 max-w-xl">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 rounded bg-raised px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-brass">
+                      <span className="inline-flex items-center gap-1 rounded bg-raised px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider text-brass">
                         <Layers className="h-3 w-3" aria-hidden="true" />
-                        {zoneMeta ? zoneMeta.name : 'Whole Timepiece'}
+                        {zoneMeta ? zoneMeta.name : 'Whole watch'}
                       </span>
                       <span className="font-mono text-[11px] text-muted tabular-nums">
-                        {formatDuration(item.minutes)} bench time
+                        {formatDuration(item.minutes)} of work
                       </span>
                     </div>
                     <h3 className="text-base font-semibold text-text">
@@ -285,7 +283,7 @@ export function ServicesCatalogPage() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => toggleService(selection)}
-                      className={`inline-flex items-center gap-1.5 rounded-[6px] border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 rounded-[6px] border px-3 py-3 lg:py-1.5 text-xs font-medium transition-colors cursor-pointer ${
                         active
                           ? 'border-brass bg-brass text-bg'
                           : 'border-line bg-raised text-text hover:border-brass/60'
@@ -299,7 +297,7 @@ export function ServicesCatalogPage() {
                       ) : (
                         <>
                           <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          Add to scope
+                          Add
                         </>
                       )}
                     </button>
@@ -314,15 +312,15 @@ export function ServicesCatalogPage() {
         <Panel className="lg:sticky lg:top-20 p-5 space-y-5">
           <div className="flex items-center justify-between border-b border-line pb-3.5">
             <div>
-              <div className="font-mono text-[10px] uppercase tracking-wider text-brass">
-                Custom Bench Scope
+              <div className="font-mono text-[11px] uppercase tracking-wider text-brass">
+                Your selection
               </div>
               <h2 className="font-display text-2xl font-semibold text-text">
                 {edition.name}
               </h2>
             </div>
             <span className="rounded-[6px] border border-line bg-raised px-2.5 py-1 font-mono text-xs text-muted tabular-nums">
-              {quote.items.length} ops
+              {quote.items.length} {quote.items.length === 1 ? 'job' : 'jobs'}
             </span>
           </div>
 
@@ -351,10 +349,10 @@ export function ServicesCatalogPage() {
           <div className="flex items-baseline justify-between">
             <div>
               <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
-                Estimated Total
+                Total
               </div>
               <div className="font-mono text-xs text-muted tabular-nums">
-                Duration: {formatDuration(quote.totalMinutes)}
+                {formatDuration(quote.totalMinutes)} of work
               </div>
             </div>
             <RollingMoney
@@ -363,12 +361,10 @@ export function ServicesCatalogPage() {
             />
           </div>
 
-          <Link to={bookingUrl} className="block">
-            <Button variant="primary" className="h-12 w-full">
-              Continue to 3D Booking
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          </Link>
+          <LinkButton to={bookingUrl} variant="primary" className="h-12 w-full">
+            Book this work
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </LinkButton>
         </Panel>
       </div>
 
