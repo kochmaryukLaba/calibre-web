@@ -155,6 +155,27 @@ async function main() {
   }
   console.log('PASS: One of eight parallel bookings wins the slot');
 
+  // The workshop hands the order to another watchmaker at another time
+  const { data: moved, error: moveErr } = await clientA
+    .rpc('move_order', {
+      p_booking_id: created.id,
+      p_starts_at: new Date(futureStart.getTime() + 86_400_000).toISOString(),
+      p_watchmaker_id: 'marco',
+    })
+    .single();
+  if (moveErr || moved?.watchmaker_id !== 'marco') {
+    throw moveErr ?? new Error('Order was not moved');
+  }
+  const { error: strangerErr } = await clientB.rpc('move_order', {
+    p_booking_id: created.id,
+    p_starts_at: futureStart.toISOString(),
+    p_watchmaker_id: 'henrik',
+  });
+  if (!strangerErr?.message.includes('not_found')) {
+    throw new Error('Expected a stranger to be refused');
+  }
+  console.log('PASS: Workshop moves an order, a stranger cannot');
+
   // 5. A second device joins by code and hears about changes
   const { error: joinErr } = await clientB.rpc('join_demo', {
     p_pair_code: demoA.pair_code,
