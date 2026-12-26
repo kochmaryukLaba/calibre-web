@@ -7,6 +7,7 @@ import {
 import { Link } from 'react-router';
 import { Check, Copy, FileText, Radar, X, Save, Trash2 } from 'lucide-react';
 import { useData } from '../../data/DataContext.tsx';
+import { buildTrackUrl } from '../../data/trackUrl.ts';
 import { buildClientMessage } from '../../domain/clientMessage.ts';
 import { canWorkshopMove } from '../../domain/clientChanges.ts';
 import { canTransitionStatus } from '../../domain/kpi.ts';
@@ -193,13 +194,8 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
   };
 
   const handleCopyMessage = async () => {
-    const url = new URL(`${import.meta.env.BASE_URL}track`, window.location.origin);
-    url.searchParams.set('order', order.number);
-    // Without the code, another device would open a demo session of its own
-    if (snapshot?.mode === 'cloud') {
-      url.searchParams.set('demo', snapshot.session.pairCode);
-    }
-    const text = buildClientMessage(order, url.href, Date.now());
+    const url = buildTrackUrl(order.number, snapshot);
+    const text = buildClientMessage(order, url, Date.now());
     try {
       await navigator.clipboard.writeText(text);
       setMessageToCopy(null);

@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight, Download, Search } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import { buildClientsCsv, triggerCsvDownload } from '../domain/csvExport.ts';
 import { formatCurrency, formatUtcDate } from '../domain/format.ts';
+import { REBOOK_WITH_CONTACTS, rebookPath } from '../domain/rebook.ts';
 import type { OrderView } from '../domain/types.ts';
 import { Panel } from '../components/ui/Panel.tsx';
 import { Button } from '../components/ui/Button.tsx';
@@ -30,10 +31,19 @@ function ClientOrders({ orders }: { orders: OrderView[] }) {
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-x-4">
             <span className="font-mono text-text tabular-nums">
               {formatCurrency(ord.total)}
             </span>
+            {(ord.status === 'delivered' || ord.status === 'cancelled') && (
+              <Link
+                to={rebookPath(ord)}
+                state={REBOOK_WITH_CONTACTS}
+                className="py-3 font-medium text-muted hover:text-brass lg:py-0"
+              >
+                Book again
+              </Link>
+            )}
             <Link
               to={`/passport/${ord.id}`}
               className="py-3 font-medium text-muted hover:text-brass lg:py-0"
