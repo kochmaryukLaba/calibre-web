@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -16,6 +16,7 @@ import {
   calculatePackageQuote,
   calculateQuote,
 } from '../domain/price.ts';
+import { wantsContacts } from '../domain/rebook.ts';
 import { SERIAL_MAX_INPUT } from '../domain/watchHistory.ts';
 import { formatUtcDateKey } from '../domain/schedule.ts';
 import {
@@ -28,6 +29,7 @@ import {
 import {
   DataSourceError,
   type HandoffMode,
+  type OrderView,
   type ServiceSelection,
   type TimeSlot,
   type WatchClassId,
@@ -81,12 +83,40 @@ function getNextUtcDates(count: number): string[] {
 }
 
 export function BookPage() {
+  const { orders, loading } = useData();
+  const { state } = useLocation();
+  const [searchParams] = useSearchParams();
+  const again = searchParams.get('again');
+
+  // The form takes its starting values once, so the earlier order has to be there first
+  if (again && loading) {
+    return <div className="py-12 text-sm text-muted">Loading your watch…</div>;
+  }
+  return (
+    <BookingForm
+      key={again}
+      previous={orders.find((o) => o.number === again)}
+      withContacts={wantsContacts(state)}
+    />
+  );
+}
+
+function BookingForm({
+  previous: found,
+  withContacts,
+}: {
+  previous: OrderView | undefined;
+  withContacts: boolean;
+}) {
   const { source, catalog, snapshot } = useData();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  // Kept from the first render: the order may change while the form is being filled in
+  const [previous] = useState(found);
 
   // Resolve initial class & package from query string if provided
   const initialClass: WatchClassId = (() => {
+    if (previous) return previous.watch.watchClass;
     const param = searchParams.get('class');
     if (param === 'dress' || param === 'diver' || param === 'chronograph') {
       return param;
@@ -132,8 +162,13 @@ export function BookPage() {
       const pkg = catalog.packages.find((p) => p.id === pkgId);
       if (pkg) return pkg.items.map((item) => ({ ...item }));
     }
+    if (previous) {
+      return previous.items.map(({ serviceId, zoneId }) => ({ serviceId, zoneId }));
+    }
     return [{ serviceId: 'overhaul', zoneId: 'movement' }];
   })();
+
+  const initialWatch = previous?.watch ?? WATCH_PRESETS[initialClass];
 
   const [step, setStep] = useState<BookingStep>(1);
 
@@ -166,22 +201,30 @@ export function BookPage() {
   const [dateChoices] = useState<string[]>(() => getNextUtcDates(7));
   const [dateUtc, setDateUtc] = useState<string>(() => getNextUtcDates(1)[0]);
   const [watchmakerId, setWatchmakerId] = useState<string>('any');
-  const [handoffMode, setHandoffMode] = useState<HandoffMode>('studio');
+  const [handoffMode, setHandoffMode] = useState<HandoffMode>(
+    previous?.handoffMode ?? 'studio',
+  );
   const [slots, setSlots] = useState<TimeSlot[]>([]);
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [selectedSlot, setSelectedSlot] = useState<TimeSlot | null>(null);
 
-  // Step 3 state (pre-filled fictional international demo data)
-  const [clientName, setClientName] = useState('Oliver Sterling');
-  const [clientPhone, setClientPhone] = useState('+1 (415) 555-0190');
-  const [watchBrand, setWatchBrand] = useState(WATCH_PRESETS[initialClass].brand);
-  const [watchModel, setWatchModel] = useState(WATCH_PRESETS[initialClass].model);
-  const [watchSerial, setWatchSerial] = useState('');
-  const [watchReference, setWatchReference] = useState(
-    WATCH_PRESETS[initialClass].reference,
-  );
+  // Step 3 state (pre-filled fictional international demo data).
+  // The owner of a watch booked again is known to the workshop only.
+  const owner = previous
+    ? withContacts
+      ? previous.client
+      : { name: '', phone: '' }
+    : { name: 'Oliver Sterling', phone: '+1 (415) 555-0190' };
+  const [clientName, setClientName] = useState(owner.name);
+  const [clientPhone, setClientPhone] = useState(owner.phone);
+  const [watchBrand, setWatchBrand] = useState(initialWatch.brand);
+  const [watchModel, setWatchModel] = useState(initialWatch.model);
+  const [watchSerial, setWatchSerial] = useState(previous?.watch.serial ?? '');
+  const [watchReference, setWatchReference] = useState(initialWatch.reference);
   const [notes, setNotes] = useState('');
-  const [watchDetailsEdited, setWatchDetailsEdited] = useState(false);
+  const [watchDetailsEdited, setWatchDetailsEdited] = useState(
+    previous !== undefined,
+  );
 
   // Submission & error state
   const [submitting, setSubmitting] = useState(false);
@@ -382,9 +425,17 @@ export function BookPage() {
     <div className="space-y-6 lg:pb-8">
       {/* Header + Stepper */}
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
-        <h1 className="font-display text-4xl font-medium tracking-tight text-text sm:text-5xl">
-          Book a repair
-        </h1>
+        <div>
+          <h1 className="font-display text-4xl font-medium tracking-tight text-text sm:text-5xl">
+            {previous ? 'Book again' : 'Book a repair'}
+          </h1>
+          {previous && (
+            <p className="mt-1.5 text-sm text-muted">
+              {previous.watch.brand} {previous.watch.model}, last order{' '}
+              {previous.number}
+            </p>
+          )}
+        </div>
 
         <ol
           aria-label="Booking progress"
@@ -735,8 +786,10 @@ export function BookPage() {
           {step === 3 && (
             <form onSubmit={handleConfirmBooking} className="space-y-5">
               <p className="text-sm text-muted">
-                This is a demo, so please don&rsquo;t enter real details. The
-                sample below is ready to confirm.
+                This is a demo, so please don&rsquo;t enter real details.{' '}
+                {owner.name
+                  ? 'The sample below is ready to confirm.'
+                  : 'Any name and a number like +1 (415) 555-0190 will do.'}
               </p>
 
               {submitError && (

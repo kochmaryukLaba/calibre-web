@@ -9,6 +9,7 @@ import {
   type ServiceDue,
   type WatchHistory,
 } from '../domain/watchHistory.ts';
+import { dueWork, rebookPath } from '../domain/rebook.ts';
 import { formatRateSpd, formatUtcDate } from '../domain/format.ts';
 import type { OrderView, TimingStage } from '../domain/types.ts';
 import { RateTrend } from '../components/history/RateTrend.tsx';
@@ -65,8 +66,10 @@ function rateOf(visit: OrderView, stage: TimingStage): string {
 }
 
 function HistoryView({ history }: { history: WatchHistory }) {
-  const needsService =
-    history.fullService.state === 'due' || history.waterTest.state === 'due';
+  const latest = history.visits[0];
+  const due = dueWork(history);
+  // While the watch is with us there is nothing to book
+  const canBook = history.visits.every((v) => v.status === 'delivered');
 
   return (
     <div className="space-y-6">
@@ -91,10 +94,14 @@ function HistoryView({ history }: { history: WatchHistory }) {
               missing="No check on record here"
             />
           </dl>
-          {needsService && (
-            <LinkButton to="/book" variant="primary" className="w-full sm:w-auto">
-                Book a service
-              </LinkButton>
+          {canBook && (
+            <LinkButton
+              to={rebookPath(latest, due)}
+              variant={due.length > 0 ? 'primary' : 'secondary'}
+              className="w-full sm:w-auto"
+            >
+              {due.length > 0 ? 'Book a service' : 'Book again'}
+            </LinkButton>
           )}
         </div>
       </Panel>

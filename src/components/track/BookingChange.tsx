@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Check } from 'lucide-react';
 import { useData } from '../../data/DataContext.tsx';
+import { rebookPath } from '../../domain/rebook.ts';
 import { canClientChange, listRescheduleSlots } from '../../domain/clientChanges.ts';
 import {
   formatUtcDate,
@@ -115,7 +116,7 @@ export function BookingChange({ order, onBeforeCancel }: BookingChangeProps) {
             <span>
               Booking cancelled.{' '}
               <Link
-                to="/book"
+                to={rebookPath(order)}
                 className="text-brass underline underline-offset-4"
               >
                 Book a new visit

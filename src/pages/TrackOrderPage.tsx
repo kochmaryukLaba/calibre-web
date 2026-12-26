@@ -20,6 +20,8 @@ import {
 import { WatchViewer3D } from '../components/watch/WatchViewer3D.tsx';
 import { getDefaultEditionForClass } from '../components/watch/watchEditions.ts';
 import { WatchSchematic2D } from '../components/watch/WatchSchematic2D.tsx';
+import { AddToCalendar } from '../components/track/AddToCalendar.tsx';
+import { rebookPath } from '../domain/rebook.ts';
 import { BookingChange } from '../components/track/BookingChange.tsx';
 import { WorkApproval } from '../components/track/WorkApproval.tsx';
 
@@ -304,6 +306,15 @@ export function TrackOrderPage() {
             )}
 
             <div className="flex flex-wrap gap-x-8 gap-y-1 text-sm">
+              <AddToCalendar
+                order={matchedOrder}
+                className={`${quietLink} cursor-pointer gap-2`}
+              />
+              {matchedOrder.status === 'delivered' && (
+                <Link to={rebookPath(matchedOrder)} className={quietLink}>
+                  Book again
+                </Link>
+              )}
               <Link to={`/passport/${matchedOrder.id}`} className={quietLink}>
                 Service passport
               </Link>

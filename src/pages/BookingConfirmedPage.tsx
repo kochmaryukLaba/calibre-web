@@ -6,6 +6,7 @@ import {
   formatDuration,
   formatUtcDateTime,
 } from '../domain/format.ts';
+import { AddToCalendar } from '../components/track/AddToCalendar.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { LinkButton } from '../components/ui/Button.tsx';
 import { StatusBadge } from '../components/ui/StatusBadge.tsx';
@@ -125,6 +126,10 @@ export function BookingConfirmedPage() {
             <Radar className="h-4 w-4" aria-hidden="true" />
             Track This Order
           </LinkButton>
+        <AddToCalendar
+          order={order}
+          className="inline-flex h-10 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-[6px] border border-line bg-raised px-4 text-sm text-text transition-colors hover:border-brass/60"
+        />
         <LinkButton to={`/passport/${order.id}`} variant="secondary">
             <FileText className="h-4 w-4" aria-hidden="true" />
             Chronometer Passport
