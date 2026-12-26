@@ -153,7 +153,7 @@ function OrderCardContent({
                 value={st}
                 disabled={!canTransitionStatus(order.status, st)}
               >
-                {st === order.status ? 'Stage: ' : 'Move to '}
+                {st === order.status ? '' : 'Move to '}
                 {ORDER_STATUS_LABELS[st]}
               </option>
             ))}
@@ -479,7 +479,7 @@ export function WorkshopOrdersPage() {
       <div
         role="group"
         aria-label="Filter board by assigned watchmaker"
-        className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4"
       >
         {watchmakerStats.map(({ wm, count, minutes, value }) => {
           const active = watchmakerFilter === wm.id;
@@ -592,9 +592,7 @@ export function WorkshopOrdersPage() {
           onDragEnd={handleDragEnd}
         >
           <div
-            className={`grid gap-3 ${
-              showCancelled ? 'grid-cols-7' : 'grid-cols-6'
-            }`}
+            className="grid auto-cols-[minmax(168px,1fr)] grid-flow-col gap-3 overflow-x-auto pb-1"
           >
             {columnsToShow.map((status) => (
               <KanbanColumn

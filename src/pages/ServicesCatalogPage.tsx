@@ -157,7 +157,9 @@ export function ServicesCatalogPage() {
                     : 'text-muted hover:text-text'
                 }`}
               >
-                <span className="block text-xs font-semibold">{wc.name}</span>
+                <span className="block text-xs font-semibold sm:whitespace-nowrap">
+                  {wc.name}
+                </span>
                 <span
                   className={`block font-mono text-[11px] ${
                     active ? 'text-bg/80' : 'text-muted'
