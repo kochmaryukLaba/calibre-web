@@ -1,13 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import {
-  Layers,
-  RotateCcw,
-  RotateCw,
-  Compass,
-  Grid2x2,
-  Box,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   loadWatchRig,
   createLuxuryStudioEnvironment,
@@ -35,8 +28,30 @@ const ZONE_CAMERA_HINTS: Record<ZoneId, { rotY: number; rotX: number }> = {
   case_bracelet: { rotY: -0.58, rotX: 0.14 },
 };
 
-function easeOutCubic(t: number): number {
-  return 1 - Math.pow(1 - t, 3);
+/** Glass needs more light than a wide brushed plate to read as selected */
+const GLOW: Record<ZoneId, number> = {
+  crystal: 0.3,
+  bezel: 0.16,
+  dial: 0.04,
+  movement: 0.055,
+  case_bracelet: 0.035,
+};
+
+const EXPLODE_MS = 900;
+const POSE = {
+  closed: { y: -0.24, x: -0.14 },
+  open: { y: -0.78, x: -0.18 },
+};
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
+/** Far enough for the case to fill the stage without touching its sides */
+function cameraDistance(aspect: number, openness: number): number {
+  const closed = Math.max(6.7, 6.5 / aspect);
+  const open = Math.max(8.4, 9.6 / aspect);
+  return closed + (open - closed) * openness;
 }
 
 interface WatchViewer3DProps {
@@ -45,9 +60,13 @@ interface WatchViewer3DProps {
   selectedZones: readonly ZoneId[];
   focusedZone?: ZoneId | null;
   exploded: boolean;
-  onToggleExploded: () => void;
-  onToggleZone: (zoneId: ZoneId) => void;
-  onHoverZone?: (zoneId: ZoneId | null) => void;
+  /** Without these two the watch can be turned, but not opened or edited */
+  onToggleExploded?: () => void;
+  onToggleZone?: (zoneId: ZoneId) => void;
+  /** Second line of the label under the pointer, such as a price */
+  zoneDetail?: (zoneId: ZoneId) => string | null;
+  /** Height of the stage */
+  stageClassName?: string;
   className?: string;
 }
 
@@ -59,7 +78,8 @@ export function WatchViewer3D({
   exploded,
   onToggleExploded,
   onToggleZone,
-  onHoverZone,
+  zoneDetail,
+  stageClassName = 'h-[380px] sm:h-[490px]',
   className = '',
 }: WatchViewer3DProps) {
   const [webglAvailable] = useState<boolean>(() => detectWebGL());
@@ -67,6 +87,7 @@ export function WatchViewer3D({
     detectWebGL() ? '3d' : '2d',
   );
   const [hoveredZone, setHoveredZone] = useState<ZoneId | null>(null);
+  const [ready, setReady] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
@@ -81,12 +102,12 @@ export function WatchViewer3D({
   const hoveredRef = useRef<ZoneId | null>(null);
   const explodedRef = useRef<boolean>(exploded);
   const onToggleZoneRef = useRef(onToggleZone);
-  const onHoverZoneRef = useRef(onHoverZone);
 
   // Rotation target refs so corner buttons & focusedZone can steer smoothly
-  const rotTargetRef = useRef({ y: -0.26, x: -0.14 });
-  const rotCurrentRef = useRef({ y: -0.26, x: -0.14 });
-  const explodeProgressRef = useRef(exploded ? 1 : 0);
+  const rotTargetRef = useRef({ ...(exploded ? POSE.open : POSE.closed) });
+  // The watch turns to face the visitor when it first appears
+  const rotCurrentRef = useRef({ y: -1.7, x: -0.32 });
+  const explodeProgressRef = useRef(0);
   const explodeAnimRef = useRef<{
     from: number;
     to: number;
@@ -102,9 +123,6 @@ export function WatchViewer3D({
     onToggleZoneRef.current = onToggleZone;
   }, [onToggleZone]);
 
-  useEffect(() => {
-    onHoverZoneRef.current = onHoverZone;
-  }, [onHoverZone]);
 
   useEffect(() => {
     const prev = explodedRef.current;
@@ -125,9 +143,9 @@ export function WatchViewer3D({
       }
       // Gently angle the watch into a crisp 3/4 view when exploding so all 5 layers separate cleanly
       if (exploded) {
-        rotTargetRef.current = { y: -0.78, x: -0.18 };
+        rotTargetRef.current = { ...POSE.open };
       } else {
-        rotTargetRef.current = { y: -0.24, x: -0.14 };
+        rotTargetRef.current = { ...POSE.closed };
       }
       wakeRef.current();
     }
@@ -253,9 +271,9 @@ export function WatchViewer3D({
           hoveredRef.current = hit;
           wake();
           setHoveredZone(hit);
-          onHoverZoneRef.current?.(hit);
         }
-        renderer.domElement.style.cursor = hit ? 'pointer' : 'grab';
+        renderer.domElement.style.cursor =
+          hit && onToggleZoneRef.current ? 'pointer' : 'grab';
       }
     };
 
@@ -265,12 +283,13 @@ export function WatchViewer3D({
       if (renderer.domElement.hasPointerCapture(e.pointerId)) {
         renderer.domElement.releasePointerCapture(e.pointerId);
       }
-      renderer.domElement.style.cursor = hoveredRef.current ? 'pointer' : 'grab';
+      renderer.domElement.style.cursor =
+        hoveredRef.current && onToggleZoneRef.current ? 'pointer' : 'grab';
 
       if (!movedDuringDrag) {
         const hit = getHitZone(e.clientX, e.clientY);
         if (hit) {
-          onToggleZoneRef.current(hit);
+          onToggleZoneRef.current?.(hit);
         }
       }
     };
@@ -280,7 +299,6 @@ export function WatchViewer3D({
         hoveredRef.current = null;
         wake();
         setHoveredZone(null);
-        onHoverZoneRef.current?.(null);
       }
     };
 
@@ -312,12 +330,11 @@ export function WatchViewer3D({
       const elapsedSec = (now - startTime) / 1000;
       const live = Math.max(0, Math.min(1, (activeUntil - now) / 900));
 
-      // Exploded view 450ms cubic ease-out transition
       const anim = explodeAnimRef.current;
       if (anim) {
-        const t = Math.min(1, (now - anim.startMs) / 450);
+        const t = Math.min(1, Math.max(0, (now - anim.startMs) / EXPLODE_MS));
         explodeProgressRef.current =
-          anim.from + (anim.to - anim.from) * easeOutCubic(t);
+          anim.from + (anim.to - anim.from) * easeInOutCubic(t);
         if (t >= 1) {
           explodeAnimRef.current = null;
         }
@@ -344,7 +361,7 @@ export function WatchViewer3D({
         activeRig.root.rotation.x = rotCurrentRef.current.x;
 
         // Adjust camera distance slightly when exploded so all 5 layers stay comfortably framed
-        const targetCamZ = 8.6 + p * 1.15;
+        const targetCamZ = cameraDistance(camera.aspect, p);
         camera.position.z += (targetCamZ - camera.position.z) * damp;
 
         // Live mechanical movement animation (respects prefers-reduced-motion)
@@ -369,10 +386,10 @@ export function WatchViewer3D({
             if (!orig) continue;
             if (isSelected) {
               m.emissive.copy(brassHighlight);
-              m.emissiveIntensity = 0.11;
+              m.emissiveIntensity = GLOW[zoneId];
             } else if (isHovered) {
               m.emissive.copy(brassHighlight);
-              m.emissiveIntensity = 0.05;
+              m.emissiveIntensity = GLOW[zoneId] * 0.6;
             } else {
               m.emissive.copy(orig.color);
               m.emissiveIntensity = orig.intensity;
@@ -387,7 +404,7 @@ export function WatchViewer3D({
         explodeAnimRef.current !== null ||
         Math.abs(rotTargetRef.current.y - rotCurrentRef.current.y) > 1e-3 ||
         Math.abs(rotTargetRef.current.x - rotCurrentRef.current.x) > 1e-3 ||
-        Math.abs(8.6 + p * 1.15 - camera.position.z) > 1e-3;
+        Math.abs(cameraDistance(camera.aspect, p) - camera.position.z) > 1e-3;
       if (settling || (!reducedMotion && now < activeUntil)) {
         requestFrame();
       } else if (!reducedMotion && activeRig) {
@@ -498,6 +515,14 @@ export function WatchViewer3D({
         originalEmissiveRef.current = emissiveMap;
         rigRef.current = loaded;
         scene.add(loaded.root);
+        if (!prev && explodedRef.current) {
+          const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          if (still) explodeProgressRef.current = 1;
+          else {
+            explodeAnimRef.current = { from: 0, to: 1, startMs: performance.now() + 350 };
+          }
+        }
+        setReady(true);
         wakeRef.current();
       })
       .catch(() => {
@@ -514,132 +539,94 @@ export function WatchViewer3D({
     wakeRef.current();
   };
 
-  const resetCamera = () => {
-    rotTargetRef.current = exploded
-      ? { y: -0.78, x: -0.18 }
-      : { y: -0.24, x: -0.14 };
-    wakeRef.current();
-  };
+  const labelDetail = hoveredZone ? zoneDetail?.(hoveredZone) : null;
+  const quiet =
+    'inline-flex h-11 cursor-pointer items-center justify-center text-muted transition-colors hover:text-text';
 
   return (
-    <div className={`relative overflow-hidden rounded-[12px] bg-bg ${className}`}>
-      {/* Subtle radial watchmaker bench lamp glow behind the watch */}
-      <div
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 45%, rgba(212, 175, 106, 0.09) 0%, rgba(11, 12, 14, 0) 68%)',
-        }}
-        aria-hidden="true"
-      />
-
-      {/* Minimal floating controls (no heavy boxed toolbar) */}
-      <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex items-center justify-between gap-2">
-        <div className="pointer-events-auto flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onToggleExploded}
-            aria-pressed={exploded}
-            className={`inline-flex items-center gap-1.5 rounded-[6px] border px-3 py-1.5 text-xs font-medium backdrop-blur-md transition-colors cursor-pointer ${
-              exploded
-                ? 'border-brass bg-brass text-bg'
-                : 'border-brass/45 bg-bg/65 text-brass hover:bg-brass hover:text-bg'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-            {exploded ? 'Assemble case' : 'Explode case'}
-          </button>
-
-          {hoveredZone && (
-            <span className="hidden sm:inline-flex items-center rounded-[6px] border border-white/[0.08] bg-bg/70 px-2.5 py-1 font-mono text-[11px] text-brass backdrop-blur-md">
-              {ZONE_NAMES[hoveredZone]}
-            </span>
-          )}
-        </div>
-
-        <div className="pointer-events-auto flex items-center gap-1">
-          {viewMode === '3d' && (
-            <>
-              <button
-                type="button"
-                onClick={() => nudgeRotation(-0.45)}
-                aria-label="Rotate watch left"
-                title="Rotate left"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-white/[0.08] bg-bg/65 text-muted backdrop-blur-md hover:border-brass/50 hover:text-text cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => nudgeRotation(0.45)}
-                aria-label="Rotate watch right"
-                title="Rotate right"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-white/[0.08] bg-bg/65 text-muted backdrop-blur-md hover:border-brass/50 hover:text-text cursor-pointer"
-              >
-                <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={resetCamera}
-                aria-label="Reset camera angle"
-                title="Reset view"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-[6px] border border-white/[0.08] bg-bg/65 text-muted backdrop-blur-md hover:border-brass/50 hover:text-text cursor-pointer"
-              >
-                <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </>
-          )}
-
-          {webglAvailable && (
-            <button
-              type="button"
-              onClick={() => setViewMode((m) => (m === '3d' ? '2d' : '3d'))}
-              className="ml-1 inline-flex h-7 items-center gap-1 rounded-[6px] border border-white/[0.08] bg-bg/65 px-2 font-mono text-[11px] text-muted backdrop-blur-md hover:border-brass/50 hover:text-text cursor-pointer"
-              title={
-                viewMode === '3d'
-                  ? 'Switch to 2D technical schematic'
-                  : 'Switch to 3D interactive calibre'
-              }
-            >
-              {viewMode === '3d' ? (
-                <>
-                  <Grid2x2 className="h-3 w-3" aria-hidden="true" />
-                  <span>2D</span>
-                </>
-              ) : (
-                <>
-                  <Box className="h-3 w-3" aria-hidden="true" />
-                  <span>3D</span>
-                </>
-              )}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Viewport */}
+    <div className={`relative ${className}`}>
       {viewMode === '3d' && webglAvailable ? (
-        <div className="relative h-[380px] sm:h-[490px] w-full">
-          <div ref={containerRef} className="h-full w-full" />
-          <div className="pointer-events-none absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-[11px] text-muted/85">
-            <span className="rounded-[4px] bg-bg/90 px-1.5 py-0.5 font-mono">
-              Drag to turn · Tap a part
-            </span>
-            <span className="hidden sm:inline font-mono text-brass/90">
-              {selectedZones.length > 0
-                ? `${selectedZones.length} ${selectedZones.length === 1 ? 'part' : 'parts'} selected`
-                : '5 parts'}
-            </span>
+        <div className={`relative w-full ${stageClassName}`}>
+          {/* Bench lamp behind the watch */}
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(ellipse 55% 50% at 50% 48%, rgba(140,160,196,0.13) 0%, rgba(11,12,14,0) 100%)',
+            }}
+            aria-hidden="true"
+          />
+          <div
+            ref={containerRef}
+            className={`watch-stage h-full w-full transition-opacity duration-700 ${ready ? 'opacity-100' : 'opacity-0'}`}
+          />
+          <div
+            className={`pointer-events-none absolute left-0 top-0 transition-opacity duration-200 ${hoveredZone ? 'opacity-100' : 'opacity-0'}`}
+            aria-hidden="true"
+          >
+            <div className="font-display text-3xl font-medium text-text">
+              {hoveredZone ? ZONE_NAMES[hoveredZone] : ''}
+            </div>
+            {labelDetail && (
+              <div className="mt-1 text-sm text-brass">{labelDetail}</div>
+            )}
           </div>
         </div>
       ) : (
-        <div className="pt-12 p-3">
+        <div className="py-3">
           <WatchSchematic2D
             watchClass={watchClass}
             selectedZones={selectedZones}
             activeZone={focusedZone}
             onToggleZone={onToggleZone}
+            interactive={Boolean(onToggleZone)}
+            borderless
           />
+        </div>
+      )}
+
+      {onToggleExploded && (
+        <div className="relative z-10 flex items-center justify-center gap-1">
+          {viewMode === '3d' && webglAvailable && (
+            <>
+              <button
+                type="button"
+                onClick={() => nudgeRotation(-0.45)}
+                aria-label="Rotate watch left"
+                className={`${quiet} w-11`}
+              >
+                <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={onToggleExploded}
+                aria-pressed={exploded}
+                className="inline-flex h-11 min-w-40 cursor-pointer items-center justify-center rounded-full border border-white/20 px-6 text-sm font-medium text-text transition-colors hover:border-brass hover:text-brass"
+              >
+                {exploded ? 'Put it together' : 'Take it apart'}
+              </button>
+              <button
+                type="button"
+                onClick={() => nudgeRotation(0.45)}
+                aria-label="Rotate watch right"
+                className={`${quiet} w-11`}
+              >
+                <ChevronRight className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </>
+          )}
+          {webglAvailable && (
+            <button
+              type="button"
+              onClick={() => {
+                setReady(false);
+                setViewMode((m) => (m === '3d' ? '2d' : '3d'));
+              }}
+              className={`${quiet} px-3 text-xs ${viewMode === '3d' ? 'absolute right-0 max-sm:static' : ''}`}
+            >
+              {viewMode === '3d' ? 'Drawing' : 'Back to 3D'}
+            </button>
+          )}
         </div>
       )}
     </div>

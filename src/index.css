@@ -67,6 +67,11 @@
   }
 }
 
+/* The bracelet dissolves into the page instead of ending at an edge */
+.watch-stage {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 16%, #000 84%, transparent 100%);
+}
+
 /* Keep the page end clear of the phone price bar */
 @media (max-width: 1023px) {
   #root:has(.price-bar) footer {

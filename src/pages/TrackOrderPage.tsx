@@ -1,19 +1,13 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
-  ArrowRight,
-  Award,
-  CheckCircle2,
-  Clock,
-  FileText,
   Search,
-  ShieldCheck,
-  UserCheck,
 } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import {
   BOARD_STATUSES,
   type OrderStatus,
+  type ZoneId,
 } from '../domain/types.ts';
 import { canClientChange } from '../domain/clientChanges.ts';
 import {
@@ -23,12 +17,11 @@ import {
   formatRateSpd,
   formatUtcDateTime,
 } from '../domain/format.ts';
+import { WatchViewer3D } from '../components/watch/WatchViewer3D.tsx';
+import { getDefaultEditionForClass } from '../components/watch/watchEditions.ts';
 import { WatchSchematic2D } from '../components/watch/WatchSchematic2D.tsx';
 import { BookingChange } from '../components/track/BookingChange.tsx';
 import { WorkApproval } from '../components/track/WorkApproval.tsx';
-import { Panel } from '../components/ui/Panel.tsx';
-import { StatusBadge } from '../components/ui/StatusBadge.tsx';
-import { Button, LinkButton } from '../components/ui/Button.tsx';
 
 const STAGE_NOTES: Record<OrderStatus, string> = {
   received:
@@ -47,6 +40,18 @@ const STAGE_NOTES: Record<OrderStatus, string> = {
     'This order was cancelled before the work was finished.',
 };
 
+const STAGE_HEADLINES: Record<OrderStatus, string> = {
+  received: 'Booked in.',
+  diagnostics: 'Being examined.',
+  in_service: 'Taken apart.',
+  timing_test: 'Back together.',
+  ready: 'Ready for you.',
+  delivered: 'Back with you.',
+  cancelled: 'Cancelled.',
+};
+
+const NO_ZONES: readonly ZoneId[] = [];
+
 const MARK_KIND_LABELS: Record<string, string> = {
   scratch: 'Scratch',
   dent: 'Dent',
@@ -55,7 +60,7 @@ const MARK_KIND_LABELS: Record<string, string> = {
 };
 
 export function TrackOrderPage() {
-  const { catalog, orders, loading } = useData();
+  const { orders, loading } = useData();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const initialQuery = searchParams.get('order') ?? '';
@@ -116,313 +121,222 @@ export function TrackOrderPage() {
   const afterTiming = matchedOrder?.timingReadings.find(
     (r) => r.stage === 'after',
   );
-  const matchedClass = matchedOrder
-    ? catalog.watchClasses.find((w) => w.id === matchedOrder.watch.watchClass)
-    : null;
+  // Parts the owner has a question about glow; otherwise nothing is highlighted
+  const askedZones: readonly ZoneId[] =
+    matchedOrder?.workRequests.flatMap((r) =>
+      r.status === 'pending' && r.zoneId ? [r.zoneId] : [],
+    ) ?? NO_ZONES;
   const currentStageIdx = matchedOrder
     ? BOARD_STATUSES.indexOf(matchedOrder.status)
     : -1;
-  const timingPassed =
-    afterTiming !== undefined &&
-    Math.abs(afterTiming.rateSpd) <= 5 &&
-    afterTiming.beatErrorMs <= 0.6;
+
+  const quietLink =
+    'inline-flex h-11 items-center text-text underline decoration-line underline-offset-8 transition-colors hover:text-brass hover:decoration-brass';
+  const demoOrders = (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
+      <span className="text-muted">Demo orders</span>
+      {sampleOrders.map((ord) => (
+        <button
+          key={ord.id}
+          type="button"
+          onClick={() => {
+            selectSample(ord.number);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          aria-pressed={matchedOrder?.id === ord.id}
+          className={`h-11 cursor-pointer font-mono transition-colors ${
+            matchedOrder?.id === ord.id
+              ? 'text-brass'
+              : 'text-muted hover:text-text'
+          }`}
+        >
+          {ord.number}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
-    <div className="space-y-7">
-      {/* Header & Order Lookup Bar */}
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-        <div className="max-w-xl">
-          <p className="font-mono text-xs uppercase tracking-[0.18em] text-brass">
-            Live from the bench
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-semibold text-text sm:text-5xl">
-            Track Your Watch
-          </h1>
-          <p className="mt-2.5 text-sm text-muted">
-            Enter your service order number (e.g.{' '}
-            <code className="font-mono text-brass">CS-1035</code>) to see
-            what is done, what comes next and how accurately the watch runs.
-          </p>
-          <Link
-            to="/history"
-            className="mt-2 inline-block text-sm text-brass underline underline-offset-4"
-          >
-            Look up a watch by serial number
-          </Link>
-        </div>
-
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
+        <h1 className="font-display text-2xl font-medium text-text">
+          Track an order
+        </h1>
         <form
           onSubmit={handleSubmit}
-          className="flex w-full max-w-md items-center gap-2"
+          className="flex w-full items-center gap-1 border-b border-line focus-within:border-brass sm:w-72"
         >
-          <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-              aria-hidden="true"
-            />
-            <input
-              type="text"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              placeholder="Order number (e.g. CS-1035)…"
-              aria-label="Service order number"
-              className="h-11 w-full rounded-[6px] border border-line bg-surface pl-9 pr-3 font-mono text-sm text-text placeholder:text-muted"
-            />
-          </div>
-          <Button type="submit" variant="primary" className="h-11 px-5">
-            Track
-          </Button>
+          <input
+            type="text"
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            placeholder="Order number"
+            aria-label="Service order number"
+            className="h-11 min-w-0 flex-1 bg-transparent font-mono text-sm text-text outline-none placeholder:font-sans placeholder:text-muted"
+          />
+          <button
+            type="submit"
+            aria-label="Track"
+            className="grid h-11 w-11 cursor-pointer place-items-center text-muted hover:text-brass"
+          >
+            <Search className="h-4 w-4" aria-hidden="true" />
+          </button>
         </form>
       </div>
 
-      {/* Quick Demo Order Chips */}
-      {sampleOrders.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono text-[11px] uppercase tracking-wider text-muted mr-1">
-            Try a demo order:
-          </span>
-          {sampleOrders.map((ord) => {
-            const active = matchedOrder?.id === ord.id;
-            return (
-              <button
-                key={ord.id}
-                type="button"
-                onClick={() => selectSample(ord.number)}
-                className={`inline-flex items-center gap-2 rounded-[6px] border px-3 py-3 lg:py-1.5 text-xs transition-colors cursor-pointer ${
-                  active
-                    ? 'border-brass bg-brass text-bg font-medium'
-                    : 'border-line bg-surface text-muted hover:border-brass/50 hover:text-text'
-                }`}
-              >
-                <span className="font-mono tabular-nums">{ord.number}</span>
-                <span className="opacity-70">·</span>
-                <span className="truncate max-w-[140px]">
-                  {ord.watch.brand}
-                </span>
-                {ord.workRequests.some((r) => r.status === 'pending') && (
-                  <span
-                    className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-bg' : 'bg-brass'}`}
-                  >
-                    <span className="sr-only">needs your approval</span>
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      )}
-
       {!matchedOrder ? (
-        <Panel className="p-8 text-center space-y-3">
-          <p className="font-display text-2xl text-text">
-            Order &ldquo;{searchParams.get('order')}&rdquo; not found
+        <div className="py-24">
+          <p className="font-display text-5xl font-medium text-text">
+            No order &ldquo;{searchParams.get('order')}&rdquo;
           </p>
-          <p className="text-sm text-muted max-w-md mx-auto">
-            Verify the order code on your booking confirmation or pick one of
-            the active demo orders above.
+          <p className="mt-4 text-sm text-muted">
+            Check the number in your booking confirmation or open a demo order.
           </p>
-        </Panel>
+          <div className="mt-6">
+            {demoOrders}
+          </div>
+        </div>
       ) : (
-        <div className="space-y-6">
-          <WorkApproval key={matchedOrder.id} order={matchedOrder} />
-
-          {/* Primary Status & Watch Summary Banner */}
-          <Panel className="p-6 space-y-6">
-            <div className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="font-mono text-sm font-semibold text-brass tabular-nums">
-                    {matchedOrder.number}
-                  </span>
-                  <StatusBadge status={matchedOrder.status} />
-                  {timingPassed && (
-                    <span className="inline-flex items-center gap-1 rounded-[6px] border border-status-ready/35 bg-status-ready/10 px-2 py-0.5 font-mono text-[11px] text-status-ready">
-                      <Award className="h-3 w-3" aria-hidden="true" />
-                      Timing test passed
-                    </span>
-                  )}
-                </div>
-                <h2 className="mt-2 font-display text-3xl font-semibold text-text sm:text-4xl">
-                  {matchedOrder.watch.brand} {matchedOrder.watch.model}
-                </h2>
-                <p className="mt-1 font-mono text-xs text-muted">
-                  {matchedOrder.watch.reference
-                    ? `Ref. ${matchedOrder.watch.reference} · `
-                    : ''}
-                  {matchedClass?.name ?? matchedOrder.watch.watchClass} (
-                  {matchedClass?.caseMm ?? 40}
-                  mm) · Owner: {matchedOrder.client.name}
-                </p>
-                {matchedOrder.watch.serial && (
-                  <p className="mt-1.5 text-xs">
-                    <span className="font-mono text-muted">
-                      Serial {matchedOrder.watch.serial}
-                    </span>{' '}
-                    <Link
-                      to={`/history?serial=${encodeURIComponent(matchedOrder.watch.serial)}`}
-                      className="ml-1 text-brass underline underline-offset-4"
-                    >
-                      Service history
-                    </Link>
-                  </p>
-                )}
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2.5">
-                <LinkButton to={`/passport/${matchedOrder.id}`} variant="primary" size="sm" className="h-10 px-4">
-                    <FileText className="h-4 w-4" aria-hidden="true" />
-                    Chronometer Passport
-                  </LinkButton>
-                <LinkButton to={`/workshop?order=${matchedOrder.id}`} variant="secondary" size="sm" className="h-10 px-3.5">
-                    Open in Workshop CRM
-                    <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </LinkButton>
+        <>
+          {/* The watch as it is right now: apart on the bench or back in its case */}
+          <section
+            aria-label="Order status"
+            className="grid items-center lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-10"
+          >
+            <div className="order-2 pb-10 lg:order-1 lg:py-10">
+              <p className="text-sm text-muted">
+                <span className="font-mono text-text">{matchedOrder.number}</span>
+                <span className="mx-2.5" aria-hidden="true">
+                  /
+                </span>
+                {matchedOrder.watch.brand} {matchedOrder.watch.model}
+              </p>
+              <h2 className="mt-4 font-display text-6xl font-medium leading-[0.92] tracking-[-0.02em] text-text sm:text-7xl xl:text-8xl">
+                {STAGE_HEADLINES[matchedOrder.status]}
+              </h2>
+              <p className="mt-5 max-w-[42ch] text-base leading-relaxed text-text/80">
+                {canClientChange(matchedOrder, new Date().toISOString())
+                  ? matchedOrder.handoffMode === 'studio'
+                    ? 'Your booking is confirmed. Please bring the watch to the studio at the scheduled time.'
+                    : 'Your booking is confirmed. The courier will collect the watch for the scheduled time.'
+                  : STAGE_NOTES[matchedOrder.status]}
+              </p>
+              <div className="mt-8 max-w-lg">
+                <WorkApproval key={matchedOrder.id} order={matchedOrder} />
               </div>
             </div>
 
-            {/* 6-Stage Horological Progress Stepper */}
-            {matchedOrder.status !== 'cancelled' ? (
-              <div className="space-y-4">
-                <ol
-                  aria-label="Service progress stages"
-                  className="grid gap-2.5 sm:grid-cols-6"
-                >
-                  {BOARD_STATUSES.map((st, idx) => {
-                    const done = idx < currentStageIdx;
-                    const current = idx === currentStageIdx;
-                    return (
-                      <li
-                        key={st}
-                        className={`rounded-[8px] border p-3 transition-colors ${
-                          current
-                            ? 'border-brass bg-brass-soft/45'
-                            : done
-                              ? 'border-status-ready/35 bg-raised/70'
-                              : 'border-line/70 bg-bg/50 opacity-60'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between font-mono text-[11px] uppercase tracking-wider">
-                          <span
-                            className={
-                              current
-                                ? 'text-brass font-semibold'
-                                : done
-                                  ? 'text-status-ready'
-                                  : 'text-muted'
-                            }
-                          >
-                            0{idx + 1}
-                          </span>
-                          {done && (
-                            <CheckCircle2
-                              className="h-3.5 w-3.5 text-status-ready"
-                              aria-hidden="true"
-                            />
-                          )}
-                          {current && (
-                            <span className="h-2 w-2 rounded-full bg-brass" />
-                          )}
-                        </div>
-                        <div className="mt-1.5 text-xs font-medium text-text">
-                          {ORDER_STATUS_LABELS[st]}
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ol>
+            <div className="order-1 lg:order-2">
+              <WatchViewer3D
+                key={matchedOrder.id}
+                watchClass={matchedOrder.watch.watchClass}
+                editionId={
+                  getDefaultEditionForClass(matchedOrder.watch.watchClass).id
+                }
+                selectedZones={askedZones}
+                exploded={matchedOrder.status === 'in_service'}
+                stageClassName="h-[340px] lg:h-[max(520px,calc(100vh-15rem))]"
+              />
+            </div>
+          </section>
 
-                <div className="rounded-[8px] border border-line bg-bg/80 px-4 py-3 text-xs text-text/90 flex items-start gap-2.5">
-                  <Clock
-                    className="mt-0.5 h-4 w-4 shrink-0 text-brass"
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <span className="font-semibold text-brass">
-                      Current Bench Note:{' '}
-                    </span>
-                    {canClientChange(matchedOrder, new Date().toISOString())
-                      ? matchedOrder.handoffMode === 'studio'
-                        ? 'Your booking is confirmed. Please bring the watch to the studio at the scheduled time.'
-                        : 'Your booking is confirmed. The courier will collect the watch for the scheduled time.'
-                      : STAGE_NOTES[matchedOrder.status]}
-                    {matchedOrder.notes && (
-                      <span className="block mt-1 text-muted">
-                        Watchmaker log: &ldquo;{matchedOrder.notes}&rdquo;
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-[8px] border border-status-cancelled/40 bg-status-cancelled/10 p-4 text-xs text-status-cancelled">
-                {STAGE_NOTES.cancelled}
-              </div>
-            )}
+          {matchedOrder.status !== 'cancelled' && (
+            <ol
+              aria-label="Service progress stages"
+              className="grid grid-cols-6 gap-1 sm:gap-2"
+            >
+              {BOARD_STATUSES.map((st, idx) => {
+                const current = idx === currentStageIdx;
+                return (
+                  <li key={st} aria-current={current ? 'step' : undefined}>
+                    <div
+                      className={`h-0.5 ${idx <= currentStageIdx ? 'bg-brass' : 'bg-line'}`}
+                    />
+                    <div
+                      className={`mt-3 text-xs sm:text-sm ${
+                        current
+                          ? 'font-medium whitespace-nowrap text-text'
+                          : `text-muted max-sm:sr-only ${idx > currentStageIdx ? 'opacity-70' : ''}`
+                      }`}
+                    >
+                      {ORDER_STATUS_LABELS[st]}
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
 
-            {/* Schedule & Watchmaker Metadata */}
-            <dl className="grid gap-4 border-t border-line pt-4 sm:grid-cols-4 text-xs">
+          <div className="mt-12 space-y-8">
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-8 text-sm lg:grid-cols-4">
               <div>
-                <dt className="text-muted">Assigned Master Watchmaker</dt>
-                <dd className="mt-1 flex items-center gap-1.5 font-medium text-text">
-                  <UserCheck
-                    className="h-3.5 w-3.5 text-brass"
-                    aria-hidden="true"
-                  />
+                <dt className="text-xs text-muted">Watchmaker</dt>
+                <dd className="mt-1.5 text-text">
                   {matchedOrder.watchmaker.name}
                 </dd>
-                <dd className="mt-0.5 text-[11px] text-muted">
-                  {matchedOrder.watchmaker.title}
-                </dd>
               </div>
               <div>
-                <dt className="text-muted">Scheduled Intake (UTC)</dt>
-                <dd className="mt-1 font-mono text-text tabular-nums">
+                <dt className="text-xs text-muted">
+                  {matchedOrder.handoffMode === 'studio'
+                    ? 'Studio drop-off'
+                    : 'Courier pickup'}
+                </dt>
+                <dd className="mt-1.5 text-text tabular-nums">
                   {formatUtcDateTime(matchedOrder.startsAt)}
                 </dd>
-                <dd className="mt-0.5 text-[11px] text-muted">
-                  {matchedOrder.handoffMode === 'studio'
-                    ? 'In-studio drop-off'
-                    : 'Insured armored courier'}
-                </dd>
               </div>
               <div>
-                <dt className="text-muted">Target Completion (UTC)</dt>
-                <dd className="mt-1 font-mono text-brass tabular-nums">
+                <dt className="text-xs text-muted">Ready</dt>
+                <dd className="mt-1.5 text-text tabular-nums">
                   {formatUtcDateTime(matchedOrder.endsAt)}
                 </dd>
-                <dd className="mt-0.5 font-mono text-[11px] text-muted">
-                  Bench time: {formatDuration(matchedOrder.totalMinutes)}
-                </dd>
               </div>
               <div>
-                <dt className="text-muted">Warranty</dt>
-                <dd className="mt-1 flex items-center gap-1.5 font-medium text-text">
-                  <ShieldCheck
-                    className="h-3.5 w-3.5 text-status-ready"
-                    aria-hidden="true"
-                  />
-                  24 months from delivery
-                </dd>
-                <dd className="mt-0.5 text-[11px] text-muted">
-                  Timing, lubrication and replaced gaskets
-                </dd>
+                <dt className="text-xs text-muted">Warranty</dt>
+                <dd className="mt-1.5 text-text">24 months from delivery</dd>
               </div>
             </dl>
+
+            {matchedOrder.notes && (
+              <p className="max-w-[70ch] text-sm text-muted">
+                Watchmaker&rsquo;s note: {matchedOrder.notes}
+              </p>
+            )}
+
+            <div className="flex flex-wrap gap-x-8 gap-y-1 text-sm">
+              <Link to={`/passport/${matchedOrder.id}`} className={quietLink}>
+                Service passport
+              </Link>
+              {matchedOrder.watch.serial && (
+                <Link
+                  to={`/history?serial=${encodeURIComponent(matchedOrder.watch.serial)}`}
+                  className={quietLink}
+                >
+                  Service history
+                </Link>
+              )}
+              <Link
+                to={`/workshop?order=${matchedOrder.id}`}
+                className={quietLink}
+              >
+                See it in the workshop
+              </Link>
+            </div>
 
             <BookingChange
               key={matchedOrder.id}
               order={matchedOrder}
               onBeforeCancel={() => selectSample(matchedOrder.number)}
             />
-          </Panel>
+          </div>
 
           {/* Bottom 2-Column Inspection Details: 2D Defect Map + Timegrapher & Scope */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="mt-16 grid grid-cols-1 gap-x-16 gap-y-14 lg:grid-cols-2">
             {/* Left: 2D Intake Defect Map */}
-            <Panel className="p-5 space-y-4">
+            <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-semibold text-text">
+                  <h3 className="font-display text-3xl font-medium text-text">
                     Condition on arrival
                   </h3>
                   <p className="text-xs text-muted">
@@ -439,6 +353,7 @@ export function TrackOrderPage() {
                 watchClass={matchedOrder.watch.watchClass}
                 marks={matchedOrder.intakeMarks}
                 interactive={false}
+                borderless
               />
 
               {matchedOrder.intakeMarks.length === 0 ? (
@@ -450,7 +365,7 @@ export function TrackOrderPage() {
                   {matchedOrder.intakeMarks.map((m, i) => (
                     <li
                       key={m.id}
-                      className="flex items-start gap-2 rounded-[6px] border border-line/70 bg-bg/70 px-3 py-2"
+                      className="flex items-start gap-2 border-t border-line py-2.5"
                     >
                       <span className="font-mono font-semibold text-status-cancelled">
                         #{i + 1}
@@ -465,14 +380,14 @@ export function TrackOrderPage() {
                   ))}
                 </ol>
               )}
-            </Panel>
+            </div>
 
             {/* Right: Before/After Timegrapher Telemetry + Itemized Statement */}
-            <div className="space-y-6">
-              <Panel className="p-5 space-y-4">
+            <div className="space-y-14">
+              <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-text">
+                    <h3 className="font-display text-3xl font-medium text-text">
                       Timing Test
                     </h3>
                     <p className="text-xs text-muted">
@@ -551,12 +466,12 @@ export function TrackOrderPage() {
                     </tbody>
                   </table>
                 </div>
-              </Panel>
+              </div>
 
-              <Panel className="p-5 space-y-3">
-                <div className="text-xs font-semibold uppercase tracking-wider text-muted">
+              <div className="space-y-3">
+                <h3 className="font-display text-3xl font-medium text-text">
                   Agreed work
-                </div>
+                </h3>
                 <ul className="divide-y divide-line/70 text-sm">
                   {matchedOrder.items.map((item) => (
                     <li
@@ -585,14 +500,15 @@ export function TrackOrderPage() {
                   <span className="text-sm font-medium text-text">
                     Order Total
                   </span>
-                  <span className="font-mono text-lg font-semibold text-brass tabular-nums">
+                  <span className="font-mono text-2xl font-medium text-text tabular-nums">
                     {formatCurrency(matchedOrder.total)}
                   </span>
                 </div>
-              </Panel>
+              </div>
             </div>
           </div>
-        </div>
+          <div className="mt-20 border-t border-line pt-6">{demoOrders}</div>
+        </>
       )}
     </div>
   );

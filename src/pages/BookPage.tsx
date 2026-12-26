@@ -4,12 +4,9 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
-  CalendarClock,
   Check,
   ChevronDown,
   ChevronUp,
-  Shield,
-  Sparkles,
   Truck,
   Building2,
 } from 'lucide-react';
@@ -42,6 +39,7 @@ import {
   getDefaultEditionForClass,
   type WatchEditionId,
 } from '../components/watch/watchEditions.ts';
+import { ClassTabs } from '../components/watch/ClassTabs.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { RollingMoney } from '../components/ui/RollingMoney.tsx';
@@ -363,6 +361,16 @@ export function BookPage() {
   const zoneServices = catalog.services.filter((s) => s.scope === 'zone');
   const watchServices = catalog.services.filter((s) => s.scope === 'watch');
 
+  const zoneDetail = (zoneId: ZoneId) => {
+    const svc = zoneServices.find((item) => item.zones.includes(zoneId));
+    if (!svc) return null;
+    const { price } = calculateLineItem(catalog, watchClass, {
+      serviceId: svc.id,
+      zoneId,
+    });
+    return `${svc.name}, ${formatCurrency(price)}`;
+  };
+
   const canGoStep2 = selections.length > 0;
   const canGoStep3 = canGoStep2 && selectedSlot !== null;
 
@@ -373,20 +381,14 @@ export function BookPage() {
   return (
     <div className="space-y-6 lg:pb-8">
       {/* Header + Stepper */}
-      <div className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="font-display text-3xl font-semibold text-text sm:text-4xl">
-            Book a Repair
-          </h1>
-          <p className="mt-1 text-xs text-muted sm:text-sm">
-            Choose the work, pick a watchmaker and a time. It takes under a
-            minute.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2">
+        <h1 className="font-display text-4xl font-medium tracking-tight text-text sm:text-5xl">
+          Book a repair
+        </h1>
 
         <ol
           aria-label="Booking progress"
-          className="flex shrink-0 items-center gap-1.5 font-mono text-xs"
+          className="-ml-1 flex shrink-0 items-center gap-5 text-sm sm:gap-7"
         >
           {[
             { num: 1 as const, label: 'Watch & work', enabled: true },
@@ -402,18 +404,19 @@ export function BookPage() {
                   disabled={!s.enabled}
                   onClick={() => s.enabled && goToStep(s.num)}
                   aria-current={isCurrent ? 'step' : undefined}
-                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] border px-3 py-2.5 lg:px-2.5 lg:py-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  className={`inline-flex h-11 items-center gap-2 whitespace-nowrap px-1 transition-colors cursor-pointer disabled:cursor-not-allowed ${
                     isCurrent
-                      ? 'border-brass bg-brass text-bg font-medium'
+                      ? 'font-medium text-text'
                       : isComplete
-                        ? 'border-brass/40 bg-brass-soft text-brass hover:border-brass'
-                        : 'border-line bg-surface text-muted hover:text-text'
+                        ? 'text-brass hover:text-text'
+                        : 'text-muted enabled:hover:text-text'
                   }`}
                 >
-                  <span>0{s.num}</span>
-                  <span className={isCurrent ? '' : 'sr-only sm:not-sr-only'}>
-                    {s.label}
-                  </span>
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${isCurrent || isComplete ? 'bg-brass' : 'bg-line'}`}
+                    aria-hidden="true"
+                  />
+                  {s.label}
                 </button>
               </li>
             );
@@ -422,70 +425,47 @@ export function BookPage() {
       </div>
 
       {/* Main 2-column grid: Left = 3D Watch Stage, Right = Single Unified Services & Price Panel */}
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_390px] lg:items-start">
+      <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-14">
         <div className="min-w-0 space-y-5">
           {/* =============================================================== */}
           {/* STEP 1 LEFT: WATCH CLASS + 3D EXPLODED VIEW + SUBTLE PRESETS    */}
           {/* =============================================================== */}
           {step === 1 && (
             <>
-              {/* Class tabs + the finishes of that class */}
-              <div className="space-y-2.5">
-                <div
-                  role="radiogroup"
-                  aria-label="Watch class"
-                  className="flex flex-wrap gap-2"
-                >
-                  {catalog.watchClasses.map((wc) => {
-                    const active = watchClass === wc.id;
-                    return (
-                      <button
-                        key={wc.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => handleClassChange(wc.id)}
-                        className={`rounded-[6px] px-3.5 py-3 lg:py-2 text-xs font-medium transition-all cursor-pointer ${
-                          active
-                            ? 'bg-brass text-bg'
-                            : 'bg-white/[0.04] text-muted hover:bg-white/[0.08] hover:text-text'
-                        }`}
-                      >
-                        {wc.name}
-                      </button>
-                    );
-                  })}
-                </div>
-
+              <div className="flex flex-wrap items-center justify-between gap-x-6">
+                <ClassTabs value={watchClass} onChange={handleClassChange} />
                 <div
                   role="radiogroup"
                   aria-label="Finish"
-                  className="flex flex-wrap gap-1.5"
+                  className="flex items-center"
                 >
-                  {WATCH_EDITIONS.filter((ed) => ed.watchClass === watchClass).map((ed) => {
-                    const active = editionId === ed.id;
-                    return (
+                  <span className="mr-2 text-xs text-muted">
+                    {WATCH_EDITIONS.find((ed) => ed.id === editionId)?.name}
+                  </span>
+                  {WATCH_EDITIONS.filter((ed) => ed.watchClass === watchClass).map(
+                    (ed) => (
                       <button
                         key={ed.id}
                         type="button"
                         role="radio"
-                        aria-checked={active}
+                        aria-checked={editionId === ed.id}
+                        aria-label={ed.name}
+                        title={ed.name}
                         onClick={() => setEditionId(ed.id)}
-                        className={`inline-flex items-center gap-2 rounded-[6px] border px-2.5 py-2.5 lg:py-1.5 text-[11px] transition-colors cursor-pointer ${
-                          active
-                            ? 'border-brass/70 bg-brass-soft text-text'
-                            : 'border-white/[0.07] bg-transparent text-muted hover:border-white/20 hover:text-text'
-                        }`}
+                        className="grid h-11 w-9 cursor-pointer place-items-center rounded-full"
                       >
                         <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/25"
+                          className={`h-4 w-4 rounded-full border border-white/30 outline outline-1 outline-offset-[3px] ${
+                            editionId === ed.id
+                              ? 'outline-brass'
+                              : 'outline-transparent'
+                          }`}
                           style={{ backgroundColor: ed.swatchHex }}
                           aria-hidden="true"
                         />
-                        <span>{ed.name}</span>
                       </button>
-                    );
-                  })}
+                    ),
+                  )}
                 </div>
               </div>
 
@@ -497,44 +477,9 @@ export function BookPage() {
                 exploded={exploded}
                 onToggleExploded={() => setExploded((v) => !v)}
                 onToggleZone={handleToggleZoneFromModel}
+                zoneDetail={zoneDetail}
+                stageClassName="h-[320px] sm:h-[420px] lg:h-[max(480px,calc(100vh-20rem))]"
               />
-
-              {/* Subtle inline package presets (no extra cards) */}
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                <span className="inline-flex w-full items-center gap-1.5 sm:mr-1 sm:w-auto">
-                  <Sparkles
-                    className="h-3.5 w-3.5 text-brass"
-                    aria-hidden="true"
-                  />
-                  Packages
-                </span>
-                {catalog.packages.map((pkg) => {
-                  const pkgQuote = calculatePackageQuote(
-                    catalog,
-                    pkg.id,
-                    watchClass,
-                  );
-                  const isActive = activePackageId === pkg.id;
-                  return (
-                    <button
-                      key={pkg.id}
-                      type="button"
-                      aria-pressed={isActive}
-                      onClick={() => applyPackage(pkg.id)}
-                      className={`rounded-[6px] border px-2.5 py-2.5 transition-colors cursor-pointer lg:py-1.5 ${
-                        isActive
-                          ? 'border-brass/70 bg-brass-soft text-text'
-                          : 'border-white/[0.07] text-muted hover:border-white/20 hover:text-text'
-                      }`}
-                    >
-                      {pkg.name}{' '}
-                      <span className="font-mono text-text/90">
-                        <RollingMoney value={pkgQuote.total} />
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
             </>
           )}
 
@@ -545,8 +490,8 @@ export function BookPage() {
             <div className="space-y-6">
               {/* Watchmaker selection */}
               <div className="space-y-2.5">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted">
-                  1. Choose a watchmaker
+                <div className="text-base font-medium text-text">
+                  Watchmaker
                 </div>
                 <div
                   role="radiogroup"
@@ -564,7 +509,7 @@ export function BookPage() {
                     className={`rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer ${
                       watchmakerId === 'any'
                         ? 'border-brass bg-brass-soft'
-                        : 'border-line bg-surface hover:border-brass/50'
+                        : 'border-transparent bg-white/[0.035] hover:bg-white/[0.07]'
                     }`}
                   >
                     <div className="text-sm font-semibold text-text">
@@ -590,7 +535,7 @@ export function BookPage() {
                         className={`rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer ${
                           active
                             ? 'border-brass bg-brass-soft'
-                            : 'border-line bg-surface hover:border-brass/50'
+                            : 'border-transparent bg-white/[0.035] hover:bg-white/[0.07]'
                         }`}
                       >
                         <div className="text-sm font-semibold text-text">
@@ -608,8 +553,8 @@ export function BookPage() {
               {/* Date selection (UTC) */}
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-medium uppercase tracking-wider text-muted">
-                    2. Drop-off date (UTC)
+                  <span className="text-base font-medium text-text">
+                    Drop-off date, UTC
                   </span>
                   <input
                     type="date"
@@ -641,7 +586,7 @@ export function BookPage() {
                         className={`shrink-0 rounded-[6px] border px-3 py-3 lg:py-2 font-mono text-xs transition-colors cursor-pointer ${
                           active
                             ? 'border-brass bg-brass text-bg font-medium'
-                            : 'border-line bg-surface text-muted hover:border-brass/50 hover:text-text'
+                            : 'border-transparent bg-white/[0.035] text-muted hover:bg-white/[0.07] hover:text-text'
                         }`}
                       >
                         {formatUtcDate(`${d}T12:00:00.000Z`)}
@@ -654,12 +599,8 @@ export function BookPage() {
               {/* Available UTC slots */}
               <div className="space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wider text-muted">
-                    <CalendarClock
-                      className="h-3.5 w-3.5 text-brass"
-                      aria-hidden="true"
-                    />
-                    3. Free times on {formatUtcDate(`${dateUtc}T12:00:00.000Z`)}
+                  <span className="flex items-center gap-1.5 text-base font-medium text-text">
+                    Free times on {formatUtcDate(`${dateUtc}T12:00:00.000Z`)}
                   </span>
                   <span className="font-mono text-[11px] text-muted tabular-nums">
                     {formatDuration(quote.totalMinutes)} of work
@@ -693,7 +634,7 @@ export function BookPage() {
                           className={`rounded-[6px] border p-3 text-left font-mono transition-colors cursor-pointer ${
                             isSelected
                               ? 'border-brass bg-brass-soft'
-                              : 'border-line bg-surface hover:border-brass/50'
+                              : 'border-transparent bg-white/[0.035] hover:bg-white/[0.07]'
                           }`}
                         >
                           <div className="text-sm font-medium text-brass tabular-nums">
@@ -711,8 +652,8 @@ export function BookPage() {
 
               {/* Handoff method */}
               <div className="space-y-2.5">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted">
-                  4. Watch Handoff Method
+                <div className="text-base font-medium text-text">
+                  How it gets to us
                 </div>
                 <div
                   role="radiogroup"
@@ -727,7 +668,7 @@ export function BookPage() {
                     className={`flex items-start gap-3 rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer ${
                       handoffMode === 'studio'
                         ? 'border-brass bg-brass-soft'
-                        : 'border-line bg-surface hover:border-brass/50'
+                        : 'border-transparent bg-white/[0.035] hover:bg-white/[0.07]'
                     }`}
                   >
                     <Building2
@@ -752,7 +693,7 @@ export function BookPage() {
                     className={`flex items-start gap-3 rounded-[10px] border p-3.5 text-left transition-colors cursor-pointer ${
                       handoffMode === 'courier'
                         ? 'border-brass bg-brass-soft'
-                        : 'border-line bg-surface hover:border-brass/50'
+                        : 'border-transparent bg-white/[0.035] hover:bg-white/[0.07]'
                     }`}
                   >
                     <Truck
@@ -793,16 +734,10 @@ export function BookPage() {
           {/* =============================================================== */}
           {step === 3 && (
             <form onSubmit={handleConfirmBooking} className="space-y-5">
-              <div className="flex items-center gap-2 rounded-[6px] border border-brass/35 bg-brass-soft px-3.5 py-2.5 text-xs text-text">
-                <Shield
-                  className="h-4 w-4 text-brass shrink-0"
-                  aria-hidden="true"
-                />
-                <span>
-                  This is a demo, so please don&rsquo;t enter real details. The
-                  sample below is ready to confirm.
-                </span>
-              </div>
+              <p className="text-sm text-muted">
+                This is a demo, so please don&rsquo;t enter real details. The
+                sample below is ready to confirm.
+              </p>
 
               {submitError && (
                 <Panel className="border-status-cancelled/50 bg-status-cancelled/10 p-4 space-y-3">
@@ -826,9 +761,9 @@ export function BookPage() {
                 </Panel>
               )}
 
-              <Panel className="p-5 space-y-4">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted">
-                  Owner Contact
+              <div className="space-y-4 border-t border-line pt-6">
+                <div className="text-base font-medium text-text">
+                  Owner
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="block space-y-1.5">
@@ -853,11 +788,11 @@ export function BookPage() {
                     />
                   </label>
                 </div>
-              </Panel>
+              </div>
 
-              <Panel className="p-5 space-y-4">
-                <div className="text-xs font-medium uppercase tracking-wider text-muted">
-                  Timepiece Details
+              <div className="space-y-4 border-t border-line pt-6">
+                <div className="text-base font-medium text-text">
+                  Watch
                 </div>
                 <div className="grid gap-4 sm:grid-cols-3">
                   <label className="block space-y-1.5">
@@ -929,7 +864,7 @@ export function BookPage() {
                     className="w-full rounded-[6px] border border-line bg-raised px-3 py-2 text-sm text-text"
                   />
                 </label>
-              </Panel>
+              </div>
 
               <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
                 <Button variant="secondary" onClick={() => goToStep(2)}>
@@ -953,115 +888,90 @@ export function BookPage() {
         {/* SINGLE UNIFIED RIGHT PANEL (Services on Step 1 + Live Estimate)   */}
         {/* ================================================================= */}
         <aside className="lg:sticky lg:top-20">
-          <div className="rounded-[12px] border border-white/[0.07] bg-surface/75 lg:backdrop-blur-md overflow-hidden">
+          <div>
             {step === 1 && (
-              <div className="divide-y divide-white/[0.06] px-4 pt-3 pb-2">
-                <div className="pb-2.5">
-                  <div className="text-xs font-medium uppercase tracking-wider text-muted">
-                    Services
-                  </div>
+              <div className="pb-2">
+                <div
+                  role="group"
+                  aria-label="Packages"
+                  className="mb-3 grid grid-cols-3 gap-4"
+                >
+                  {catalog.packages.map((pkg) => {
+                    const isActive = activePackageId === pkg.id;
+                    return (
+                      <button
+                        key={pkg.id}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => applyPackage(pkg.id)}
+                        className={`flex cursor-pointer flex-col justify-between border-t pt-3 pb-2 text-left transition-colors ${
+                          isActive
+                            ? 'border-brass text-text'
+                            : 'border-line text-muted hover:border-white/40 hover:text-text'
+                        }`}
+                      >
+                        <span className="block text-sm leading-snug">
+                          {pkg.name}
+                        </span>
+                        <span className="mt-1 block font-mono text-sm text-text">
+                          <RollingMoney
+                            value={
+                              calculatePackageQuote(catalog, pkg.id, watchClass)
+                                .total
+                            }
+                          />
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                {zoneServices.map((svc) => {
-                  const zoneId = svc.zones[0];
-                  const priced = calculateLineItem(catalog, watchClass, {
-                    serviceId: svc.id,
-                    zoneId,
-                  });
-                  const checked = selectionKeys.has(
-                    selectionKey({ serviceId: svc.id, zoneId }),
-                  );
-
-                  return (
-                    <button
-                      key={svc.id}
-                      type="button"
-                      role="checkbox"
-                      aria-checked={checked}
-                      onClick={() => toggleService(svc.id, zoneId)}
-                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition-colors hover:text-brass cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
-                            checked
-                              ? 'border-brass bg-brass text-bg'
-                              : 'border-white/20 bg-bg/60'
-                          }`}
+                <div className="divide-y divide-line/70">
+                  {[...zoneServices, ...watchServices].map((svc) => {
+                    const zoneId =
+                      svc.scope === 'zone' ? (svc.zones[0] ?? null) : null;
+                    const priced = calculateLineItem(catalog, watchClass, {
+                      serviceId: svc.id,
+                      zoneId,
+                    });
+                    const checked = selectionKeys.has(
+                      selectionKey({ serviceId: svc.id, zoneId }),
+                    );
+                    return (
+                      <button
+                        key={svc.id}
+                        type="button"
+                        role="checkbox"
+                        aria-checked={checked}
+                        onClick={() => toggleService(svc.id, zoneId)}
+                        className={`flex min-h-11 w-full cursor-pointer items-center gap-3 py-2 text-left text-sm transition-colors ${
+                          checked ? 'text-text' : 'text-muted hover:text-text'
+                        }`}
+                      >
+                        <span className="min-w-0 flex-1">{svc.name}</span>
+                        <span className="shrink-0 font-mono tabular-nums">
+                          {formatCurrency(priced.price)}
+                        </span>
+                        <Check
+                          className={`h-4 w-4 shrink-0 text-brass transition-opacity ${checked ? 'opacity-100' : 'opacity-0'}`}
                           aria-hidden="true"
-                        >
-                          {checked && <Check className="h-3 w-3" />}
-                        </span>
-                        <span
-                          className={`text-xs sm:text-sm truncate ${
-                            checked ? 'text-text font-medium' : 'text-muted'
-                          }`}
-                        >
-                          {svc.name}
-                        </span>
-                      </span>
-                      <span className="font-mono text-xs text-text/90 tabular-nums shrink-0">
-                        {formatCurrency(priced.price)}
-                      </span>
-                    </button>
-                  );
-                })}
-
-                {watchServices.map((svc) => {
-                  const priced = calculateLineItem(catalog, watchClass, {
-                    serviceId: svc.id,
-                    zoneId: null,
-                  });
-                  const checked = selectionKeys.has(
-                    selectionKey({ serviceId: svc.id, zoneId: null }),
-                  );
-
-                  return (
-                    <button
-                      key={svc.id}
-                      type="button"
-                      role="checkbox"
-                      aria-checked={checked}
-                      onClick={() => toggleService(svc.id, null)}
-                      className="flex w-full items-center justify-between gap-3 py-2.5 text-left transition-colors hover:text-brass cursor-pointer"
-                    >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <span
-                          className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border ${
-                            checked
-                              ? 'border-brass bg-brass text-bg'
-                              : 'border-white/20 bg-bg/60'
-                          }`}
-                          aria-hidden="true"
-                        >
-                          {checked && <Check className="h-3 w-3" />}
-                        </span>
-                        <span
-                          className={`text-xs sm:text-sm truncate ${
-                            checked ? 'text-text font-medium' : 'text-muted'
-                          }`}
-                        >
-                          {svc.name}
-                        </span>
-                      </span>
-                      <span className="font-mono text-xs text-text/90 tabular-nums shrink-0">
-                        {formatCurrency(priced.price)}
-                      </span>
-                    </button>
-                  );
-                })}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
             {/* No filter or transform on its parents: they would pin the bar to the card */}
-            <div className="price-bar fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-surface/95 px-4 py-3 backdrop-blur-md lg:static lg:border-t lg:border-white/[0.06] lg:bg-bg/45 lg:p-4 lg:backdrop-blur-none space-y-3.5">
+            <div className="price-bar fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-surface/95 px-4 py-3 backdrop-blur-md lg:static lg:border-line lg:bg-transparent lg:px-0 lg:py-6 lg:backdrop-blur-none space-y-3.5">
               <div className="flex items-center justify-between gap-4 font-mono tabular-nums lg:items-baseline">
                 <div>
-                  <div className="text-xl font-semibold text-brass lg:text-2xl">
+                  <div className="text-2xl font-medium text-text lg:text-5xl">
                     <RollingMoney value={quote.total} />
                   </div>
-                  <div className="text-[11px] text-muted">
-                    {formatDuration(quote.totalMinutes)} bench time
+                  <div className="mt-1 text-xs text-muted">
+                    {formatDuration(quote.totalMinutes)} on the bench
                   </div>
                 </div>
 
@@ -1140,7 +1050,7 @@ export function BookPage() {
               {step === 1 && (
                 <Button
                   variant="primary"
-                  className="w-full max-lg:hidden"
+                  className="h-12 w-full max-lg:hidden"
                   disabled={!canGoStep2}
                   onClick={() => goToStep(2)}
                 >
