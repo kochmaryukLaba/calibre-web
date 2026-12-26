@@ -82,7 +82,7 @@ export function Header() {
             />
           </Link>
 
-          {/* Center (Desktop Client Role): Direct navigation to Services, Tracker & 3D Booking */}
+          {/* Center (Desktop Client Role): Direct navigation to Services, Tracker & Book */}
           {!isWorkshop && (
             <nav
               aria-label="Client navigation"
@@ -127,7 +127,7 @@ export function Header() {
                     : 'text-muted hover:text-text transition-colors'
                 }
               >
-                3D Booking
+                Book
               </NavLink>
             </nav>
           )}
@@ -298,7 +298,7 @@ export function Header() {
               Track Order
             </NavLink>
             <NavLink to="/book" className={workshopTabClass}>
-              3D Booking
+              Book
             </NavLink>
           </nav>
         )}
