@@ -70,7 +70,7 @@ BEGIN
 END;
 $$;
 
--- Two earlier visits give the seeded Omega a history
+-- Two earlier visits give the seeded Aldermoor a history
 ALTER FUNCTION private.seed_demo(uuid) RENAME TO seed_demo_requests;
 
 CREATE FUNCTION private.seed_demo(p_demo_id uuid)
@@ -92,10 +92,10 @@ BEGIN
 
   UPDATE public.watches w SET serial = s.serial
   FROM (VALUES
-    ('Omega', 'DX-7741 2905'),
-    ('Jaeger-LeCoultre', 'DX-3108 6642'),
-    ('Tudor', 'DX-5526 0917'),
-    ('Blancpain', 'DX-2093 4418')
+    ('Aldermoor', 'DX-7741 2905'),
+    ('Vaurelle', 'DX-3108 6642'),
+    ('Corwick', 'DX-5526 0917'),
+    ('Brisane', 'DX-2093 4418')
   ) AS s(brand, serial)
   WHERE w.demo_id = p_demo_id AND w.brand = s.brand;
 

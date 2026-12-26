@@ -39,7 +39,7 @@ describe('Supabase additional work and client changes (PGlite)', () => {
       JSON.stringify({
         watch_class: 'dress', watchmaker_id: watchmaker, starts_at: startsAt,
         client_name: 'Test Client', client_phone: '+1 (212) 555-0103',
-        watch_brand: 'Cartier', watch_model: 'Tank',
+        watch_brand: 'Delaurine', watch_model: 'Carré',
         items: [{ service_id: 'regulation', zone_id: 'movement' }],
       }),
     ]);
@@ -139,7 +139,7 @@ describe('Supabase additional work and client changes (PGlite)', () => {
       JSON.stringify({
         watch_class: 'dress', watchmaker_id: 'kenji', starts_at: startsAt,
         client_name: 'Test Client', client_phone: '+1 (212) 555-0103',
-        watch_brand: 'Cartier', watch_model: 'Tank',
+        watch_brand: 'Delaurine', watch_model: 'Carré',
         items: [{ service_id: 'overhaul', zone_id: 'movement' }],
       }),
     ]);
@@ -176,7 +176,7 @@ describe('Supabase additional work and client changes (PGlite)', () => {
     const payload = (serial?: string) => JSON.stringify({
       watch_class: 'dress', watchmaker_id: 'claire', starts_at: '2027-04-01T10:00:00Z',
       client_name: 'Test Client', client_phone: '+1 (212) 555-0103',
-      watch_brand: 'Cartier', watch_model: 'Tank', watch_serial: serial,
+      watch_brand: 'Delaurine', watch_model: 'Carré', watch_serial: serial,
       items: [{ service_id: 'ultrasonic', zone_id: null }],
     });
     const create = (body: string) => one<Row>(OWNER, 'SELECT * FROM public.create_booking($1, $2::jsonb)', [demoId, body]);

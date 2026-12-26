@@ -13,8 +13,8 @@ const order = {
   starts_at: '2031-05-05T14:00:00Z',
   client_name: 'Nora Lane',
   client_phone: '+1 (212) 555-0107',
-  watch_brand: 'Omega',
-  watch_model: 'Speedmaster',
+  watch_brand: 'Aldermoor',
+  watch_model: 'Orbit',
   items: [{ service_id: 'overhaul', zone_id: 'movement' }, { service_id: 'pressure_test' }, { service_id: 'ultrasonic' }],
 };
 

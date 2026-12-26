@@ -86,8 +86,8 @@ describe('LocalSource additional work', () => {
         handoffMode: 'studio',
         clientName: 'Next Client',
         clientPhone: '+1 (212) 555-0101',
-        watchBrand: 'Cartier',
-        watchModel: 'Tank',
+        watchBrand: 'Delaurine',
+        watchModel: 'Carré',
         watchReference: '',
       });
     const request = await source.proposeWork('bk-1037', { serviceId: 'crystal_replace', zoneId: 'crystal', note: 'Cracked' });

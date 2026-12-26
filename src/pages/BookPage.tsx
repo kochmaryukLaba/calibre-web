@@ -53,19 +53,19 @@ const WATCH_PRESETS: Record<
   { brand: string; model: string; reference: string }
 > = {
   dress: {
-    brand: 'Jaeger-LeCoultre',
-    model: 'Master Ultra Thin',
-    reference: 'Q1368430',
+    brand: 'Vaurelle',
+    model: 'Slimline Thirty-Eight',
+    reference: 'VS-3801',
   },
   diver: {
-    brand: 'Tudor',
-    model: 'Black Bay 58',
-    reference: 'M79030N-0001',
+    brand: 'Corwick',
+    model: 'Harbour 39',
+    reference: 'CH-3901N',
   },
   chronograph: {
-    brand: 'Omega',
-    model: 'Speedmaster Professional',
-    reference: '310.30.42.50.01.001',
+    brand: 'Aldermoor',
+    model: 'Orbit Chronograph',
+    reference: 'AO.4210.01',
   },
 };
 

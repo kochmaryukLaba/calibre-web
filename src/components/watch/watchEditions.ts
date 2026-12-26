@@ -31,8 +31,8 @@ export const WATCH_EDITIONS: readonly WatchEditionSpec[] = [
   {
     id: 'chrono_anthracite',
     watchClass: 'chronograph',
-    name: 'Calibre 321 Anthracite',
-    reference: 'Ref. 321.904L',
+    name: 'Calibre CS1 Anthracite',
+    reference: 'Ref. CS1.904L',
     materialLabel: '904L Steel · Ceramic',
     swatchHex: '#252a35',
     caseMetal: 'steel',
@@ -42,8 +42,8 @@ export const WATCH_EDITIONS: readonly WatchEditionSpec[] = [
   {
     id: 'chrono_rosegold_panda',
     watchClass: 'chronograph',
-    name: 'Calibre 321 Rose Gold',
-    reference: 'Ref. 321.18R',
+    name: 'Calibre CS1 Rose Gold',
+    reference: 'Ref. CS1.18R',
     materialLabel: '18k Rose Gold · Panda',
     swatchHex: '#d49a7a',
     caseMetal: 'rosegold',
@@ -87,7 +87,7 @@ export const WATCH_EDITIONS: readonly WatchEditionSpec[] = [
   {
     id: 'dress_champagne_gold',
     watchClass: 'dress',
-    name: 'Genève Patrimony Gold',
+    name: 'Genève Champagne Gold',
     reference: 'Ref. 108.18Y',
     materialLabel: '18k Yellow Gold · Silver Dial',
     swatchHex: '#d8b66c',

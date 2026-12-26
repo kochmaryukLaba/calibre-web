@@ -23,8 +23,8 @@ const input = {
   handoffMode: 'studio' as const,
   clientName: 'Nora Lane',
   clientPhone: '+1 (212) 555-0107',
-  watchBrand: 'Cartier',
-  watchModel: 'Tank',
+  watchBrand: 'Delaurine',
+  watchModel: 'Carré',
   watchReference: '',
 };
 

@@ -479,7 +479,7 @@ function getDialTexture(edition: WatchEditionSpec): THREE.CanvasTexture {
       ? 'GENÈVE · AUTOMATIC'
       : watchClass === 'diver'
         ? '300M · AUTOMATIC'
-        : 'CALIBRE 321 · CHRONOGRAPH',
+        : 'CALIBRE CS1 · CHRONOGRAPH',
     cx,
     cy - 140,
   );

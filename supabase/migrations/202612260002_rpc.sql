@@ -125,13 +125,13 @@ BEGIN
 
   -- Watches
   INSERT INTO public.watches (demo_id, client_id, brand, model, reference, watch_class)
-    VALUES (p_demo_id, c1, 'Omega', 'Speedmaster Professional', '310.30.42.50.01.001', 'chronograph') RETURNING id INTO w1;
+    VALUES (p_demo_id, c1, 'Aldermoor', 'Orbit Chronograph', 'AO.4210.01', 'chronograph') RETURNING id INTO w1;
   INSERT INTO public.watches (demo_id, client_id, brand, model, reference, watch_class)
-    VALUES (p_demo_id, c2, 'Jaeger-LeCoultre', 'Master Ultra Thin', 'Q1368430', 'dress') RETURNING id INTO w2;
+    VALUES (p_demo_id, c2, 'Vaurelle', 'Slimline Thirty-Eight', 'VS-3801', 'dress') RETURNING id INTO w2;
   INSERT INTO public.watches (demo_id, client_id, brand, model, reference, watch_class)
-    VALUES (p_demo_id, c3, 'Tudor', 'Black Bay 58', 'M79030N-0001', 'diver') RETURNING id INTO w3;
+    VALUES (p_demo_id, c3, 'Corwick', 'Harbour 39', 'CH-3901N', 'diver') RETURNING id INTO w3;
   INSERT INTO public.watches (demo_id, client_id, brand, model, reference, watch_class)
-    VALUES (p_demo_id, c4, 'Blancpain', 'Fifty Fathoms Automatique', '5015-1130-52A', 'diver') RETURNING id INTO w4;
+    VALUES (p_demo_id, c4, 'Brisane', 'Abyssal Automatic', 'BA-5015', 'diver') RETURNING id INTO w4;
 
   -- Booking 1: Active Chronograph Overhaul ($830, 455 min)
   INSERT INTO public.bookings (

@@ -557,7 +557,7 @@ function createDialTexture(
       ? 'GENÈVE · AUTOMATIC'
       : watchClass === 'diver'
         ? '300M · CHRONOMETER'
-        : 'CALIBRE 321 · CHRONOGRAPH',
+        : 'CALIBRE CS1 · CHRONOGRAPH',
     lCx,
     lCy - 132,
   );

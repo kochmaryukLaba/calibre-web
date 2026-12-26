@@ -17,8 +17,8 @@ const newOrder = {
   starts_at: '2031-03-03T10:00:00Z',
   client_name: 'Nora Lane',
   client_phone: '+1 (212) 555-0107',
-  watch_brand: 'Cartier',
-  watch_model: 'Tank',
+  watch_brand: 'Delaurine',
+  watch_model: 'Carré',
   items: [{ service_id: 'regulation', zone_id: 'movement' }],
 };
 

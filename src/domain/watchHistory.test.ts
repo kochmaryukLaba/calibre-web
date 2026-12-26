@@ -52,8 +52,8 @@ describe('watch history', () => {
 
   it('keeps equal serials of different makers apart', () => {
     const snap = seeded();
-    snap.watches.find((w) => w.brand === 'Zenith')!.serial = 'DX 7741 2905';
-    expect(find(snap).map((h) => h.brand).sort()).toEqual(['Omega', 'Zenith']);
+    snap.watches.find((w) => w.brand === 'Kestrane')!.serial = 'DX 7741 2905';
+    expect(find(snap).map((h) => h.brand).sort()).toEqual(['Aldermoor', 'Kestrane']);
   });
 
   it('adds months without skipping short ones', () => {
@@ -73,16 +73,16 @@ describe('watch history', () => {
       storageKey: 'k',
       now: () => NOW,
     });
-    const zenith = async () => (await source.getSnapshot()).watches.find((w) => w.brand === 'Zenith')!;
+    const kestrane = async () => (await source.getSnapshot()).watches.find((w) => w.brand === 'Kestrane')!;
     await source.setWatchSerial('bk-1040', ' ZN 100-7 ');
-    expect((await zenith()).serial).toBe('ZN 100-7');
+    expect((await kestrane()).serial).toBe('ZN 100-7');
     await expect(source.setWatchSerial('bk-1040', '?')).rejects.toMatchObject({ code: 'validation' });
     await expect(source.setWatchSerial('nope', 'ABC')).rejects.toMatchObject({ code: 'not_found' });
 
     const payload = JSON.parse(map.get('k')!);
     for (const watch of payload.snapshot.watches) delete watch.serial;
     map.set('k', JSON.stringify(payload));
-    expect((await zenith()).serial).toBe('');
+    expect((await kestrane()).serial).toBe('');
     source.dispose();
   });
 });

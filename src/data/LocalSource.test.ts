@@ -79,9 +79,9 @@ describe('Demo seeds & LocalSource', () => {
       handoffMode: 'studio',
       clientName: 'Liam Sterling',
       clientPhone: '+1 (415) 555-0199',
-      watchBrand: 'Omega',
-      watchModel: 'Speedmaster',
-      watchReference: '310.30.42.50',
+      watchBrand: 'Aldermoor',
+      watchModel: 'Orbit',
+      watchReference: 'AO.4210',
       notes: 'Demo booking test',
     });
 
@@ -99,8 +99,8 @@ describe('Demo seeds & LocalSource', () => {
         handoffMode: 'courier',
         clientName: 'Jane Doe',
         clientPhone: '+1 (212) 555-0101',
-        watchBrand: 'Cartier',
-        watchModel: 'Tank',
+        watchBrand: 'Delaurine',
+        watchModel: 'Carré',
         watchReference: 'WSTA0041',
       }),
     ).rejects.toMatchObject({ code: 'slot_taken' } satisfies Partial<DataSourceError>);

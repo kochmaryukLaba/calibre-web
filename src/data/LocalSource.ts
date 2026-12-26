@@ -43,7 +43,7 @@ import {
 
 export const LOCAL_STORAGE_KEY = 'calibre_studio_demo_v1';
 export const BROADCAST_CHANNEL_NAME = 'calibre-studio-demo-v1';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 
 interface StoredPayload {
   schemaVersion: number;
