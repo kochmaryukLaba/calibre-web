@@ -85,6 +85,9 @@ function OrderCardContent({
               </span>
             )}
           </div>
+          {order.workRequests.some((r) => r.status === 'pending') && (
+            <div className="mt-1 text-[11px] text-brass">Awaiting client</div>
+          )}
           <div className="mt-1 text-sm font-medium text-text leading-snug">
             {order.watch.brand} {order.watch.model}
           </div>

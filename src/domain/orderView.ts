@@ -38,6 +38,19 @@ export function buildOrderViews(
     }
   }
 
+  const requestsByBooking = new Map<string, DataSnapshot['workRequests']>();
+  for (const request of snapshot.workRequests) {
+    const list = requestsByBooking.get(request.bookingId);
+    if (list) {
+      list.push(request);
+    } else {
+      requestsByBooking.set(request.bookingId, [request]);
+    }
+  }
+  for (const list of requestsByBooking.values()) {
+    list.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  }
+
   const fallbackWatchmaker = catalog.watchmakers[0];
 
   return snapshot.bookings
@@ -68,6 +81,7 @@ export function buildOrderViews(
         items,
         intakeMarks: marksByBooking.get(booking.id) ?? [],
         timingReadings: readingsByBooking.get(booking.id) ?? [],
+        workRequests: requestsByBooking.get(booking.id) ?? [],
         totalMinutes,
       };
     })

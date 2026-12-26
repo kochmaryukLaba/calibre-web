@@ -17,6 +17,7 @@ import {
   type OrderView,
 } from '../../domain/types.ts';
 import { WatchSchematic2D } from '../watch/WatchSchematic2D.tsx';
+import { WorkRequestsSection } from './WorkRequestsSection.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 import { Button } from '../ui/Button.tsx';
 import { RollingMoney } from '../ui/RollingMoney.tsx';
@@ -374,6 +375,8 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
               ))}
             </ul>
           </div>
+
+          <WorkRequestsSection key={order.id} order={order} />
 
           {/* Discount (0-30%) & Internal Notes */}
           <div className="space-y-4 rounded-[10px] border border-white/[0.06] bg-bg/60 p-4">

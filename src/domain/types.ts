@@ -156,6 +156,33 @@ export interface TimingReading {
   measuredAt: string;
 }
 
+export type WorkRequestStatus =
+  | 'pending'
+  | 'approved'
+  | 'declined'
+  | 'withdrawn';
+
+export type WorkDecision = 'approved' | 'declined';
+
+/** Extra work a watchmaker found on the bench and the owner has to agree to. */
+export interface WorkRequest {
+  id: string;
+  bookingId: string;
+  serviceId: string;
+  zoneId: ZoneId | null;
+  serviceName: string;
+  price: number;
+  minutes: number;
+  note: string;
+  status: WorkRequestStatus;
+  createdAt: string;
+  decidedAt: string | null;
+}
+
+export interface ProposeWorkInput extends ServiceSelection {
+  note: string;
+}
+
 export interface Booking {
   id: string;
   number: string;
@@ -183,6 +210,7 @@ export interface DataSnapshot {
   bookingItems: BookingItem[];
   intakeMarks: IntakeMark[];
   timingReadings: TimingReading[];
+  workRequests: WorkRequest[];
 }
 
 export interface OrderView extends Booking {
@@ -192,6 +220,8 @@ export interface OrderView extends Booking {
   items: BookingItem[];
   intakeMarks: IntakeMark[];
   timingReadings: TimingReading[];
+  /** Newest first */
+  workRequests: WorkRequest[];
   totalMinutes: number;
 }
 

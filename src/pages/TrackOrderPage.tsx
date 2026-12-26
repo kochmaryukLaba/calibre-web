@@ -23,6 +23,7 @@ import {
   formatUtcDateTime,
 } from '../domain/format.ts';
 import { WatchSchematic2D } from '../components/watch/WatchSchematic2D.tsx';
+import { WorkApproval } from '../components/track/WorkApproval.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { StatusBadge } from '../components/ui/StatusBadge.tsx';
 import { Button } from '../components/ui/Button.tsx';
@@ -58,10 +59,15 @@ export function TrackOrderPage() {
   const initialQuery = searchParams.get('order') ?? '';
   const [inputValue, setInputValue] = useState(initialQuery);
 
-  // Sample quick-pick orders (most recent / active orders first so visitors can test in 1 click)
+  // Quick-pick orders: those with a question to the owner first, then the most recent.
+  // Answered requests keep their place so the page does not jump to another order.
   const sampleOrders = useMemo(() => {
     const active = orders.filter((o) => o.status !== 'cancelled');
-    return active.slice(0, 5);
+    const asked = (o: (typeof orders)[number]) => o.workRequests.length > 0;
+    return [
+      ...active.filter(asked),
+      ...active.filter((o) => !asked(o)),
+    ].slice(0, 5);
   }, [orders]);
 
   const activeQuery = (searchParams.get('order') ?? sampleOrders[0]?.number ?? '')
@@ -186,6 +192,13 @@ export function TrackOrderPage() {
                 <span className="truncate max-w-[140px]">
                   {ord.watch.brand}
                 </span>
+                {ord.workRequests.some((r) => r.status === 'pending') && (
+                  <span
+                    className={`h-1.5 w-1.5 rounded-full ${active ? 'bg-bg' : 'bg-brass'}`}
+                  >
+                    <span className="sr-only">needs your approval</span>
+                  </span>
+                )}
               </button>
             );
           })}
@@ -204,6 +217,8 @@ export function TrackOrderPage() {
         </Panel>
       ) : (
         <div className="space-y-6">
+          <WorkApproval key={matchedOrder.id} order={matchedOrder} />
+
           {/* Primary Status & Watch Summary Banner */}
           <Panel className="p-6 space-y-6">
             <div className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-start sm:justify-between">

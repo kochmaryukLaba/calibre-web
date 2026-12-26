@@ -1,4 +1,4 @@
-import { calculateQuote } from '../domain/price.ts';
+import { calculateLineItem, calculateQuote } from '../domain/price.ts';
 import { computeEndsAt } from '../domain/schedule.ts';
 import type {
   Booking,
@@ -14,6 +14,7 @@ import type {
   TimingReading,
   Watch,
   WatchClassId,
+  WorkRequest,
 } from '../domain/types.ts';
 
 const MS_PER_DAY = 86_400_000;
@@ -56,6 +57,8 @@ interface SeedSpec {
   notes: string;
   items: ServiceSelection[];
   deliveredDayOffset?: number;
+  /** Extra work waiting for the owner's answer */
+  proposal?: ServiceSelection & { note: string };
   marks?: Array<{ x: number; y: number; kind: IntakeMarkKind; note: string }>;
   timing?: Array<{
     stage: 'before' | 'after';
@@ -98,6 +101,11 @@ const SEED_SPECS: readonly SeedSpec[] = [
     timing: [
       { stage: 'before', rateSpd: -18.4, amplitudeDeg: 232, beatErrorMs: 1.8, waterAtm: 5 },
     ],
+    proposal: {
+      serviceId: 'crystal_replace',
+      zoneId: 'crystal',
+      note: 'With the bezel off, the hairline at 11 o’clock turns out to reach the gasket seat. The watch will not hold 10 ATM until the crystal is replaced.',
+    },
   },
   {
     id: 'bk-1036',
@@ -372,6 +380,7 @@ export function createDemoSnapshot(
   const bookingItems: BookingItem[] = [];
   const intakeMarks: IntakeMark[] = [];
   const timingReadings: TimingReading[] = [];
+  const workRequests: WorkRequest[] = [];
 
   for (const spec of SEED_SPECS) {
     if (!clientMap.has(spec.clientId)) {
@@ -457,6 +466,19 @@ export function createDemoSnapshot(
       });
     });
 
+    if (spec.proposal) {
+      const { note, ...selection } = spec.proposal;
+      workRequests.push({
+        id: `${spec.id}-work-1`,
+        bookingId: spec.id,
+        ...calculateLineItem(catalog, spec.watchClass, selection),
+        note,
+        status: 'pending',
+        createdAt: nowIso,
+        decidedAt: null,
+      });
+    }
+
     spec.timing?.forEach((reading, index) => {
       timingReadings.push({
         id: `${spec.id}-timing-${index + 1}`,
@@ -489,5 +511,6 @@ export function createDemoSnapshot(
     bookingItems,
     intakeMarks,
     timingReadings,
+    workRequests,
   };
 }

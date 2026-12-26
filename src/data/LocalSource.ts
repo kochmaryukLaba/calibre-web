@@ -7,7 +7,18 @@ import type {
 } from './DataSource.ts';
 import { createDemoSnapshot } from './seed.ts';
 import { canTransitionStatus } from '../domain/kpi.ts';
-import { calculateDiscountedTotal, calculateQuote } from '../domain/price.ts';
+import {
+  calculateDiscountedTotal,
+  calculateLineItem,
+  calculateQuote,
+} from '../domain/price.ts';
+import {
+  WORK_NOTE_MAX,
+  canProposeWork,
+  isBlockedByPendingWork,
+  previewWorkImpact,
+  sameWork,
+} from '../domain/workRequests.ts';
 import {
   computeEndsAt,
   getAvailableSlots,
@@ -20,8 +31,11 @@ import {
   type CreateBookingInput,
   type DataSnapshot,
   type OrderStatus,
+  type ProposeWorkInput,
   type TimeSlot,
   type UpdateOrderInput,
+  type WorkDecision,
+  type WorkRequest,
 } from '../domain/types.ts';
 
 export const LOCAL_STORAGE_KEY = 'calibre_studio_demo_v1';
@@ -172,6 +186,8 @@ export class LocalSource implements DataSource {
           parsed.schemaVersion === SCHEMA_VERSION &&
           isValidSnapshot(parsed.snapshot)
         ) {
+          // Sessions saved before work requests existed keep their data
+          parsed.snapshot.workRequests ??= [];
           return parsed.snapshot;
         }
       } catch {
@@ -362,6 +378,23 @@ export class LocalSource implements DataSource {
       );
     }
 
+    const requests = snapshot.workRequests.filter(
+      (r) => r.bookingId === bookingId,
+    );
+    if (isBlockedByPendingWork(status, requests)) {
+      throw new DataSourceError(
+        'validation',
+        'The client has not answered the additional work request yet. Withdraw it or wait for the answer.',
+      );
+    }
+    if (status === 'cancelled') {
+      for (const request of requests) {
+        if (request.status !== 'pending') continue;
+        request.status = 'withdrawn';
+        request.decidedAt = this.now();
+      }
+    }
+
     booking.status = status;
     booking.deliveredAt = status === 'delivered' ? this.now() : null;
     snapshot.session.revision += 1;
@@ -515,6 +548,169 @@ export class LocalSource implements DataSource {
       }
     }
 
+    snapshot.session.revision += 1;
+    this.writeSnapshot(snapshot, true);
+  }
+
+  async proposeWork(
+    bookingId: string,
+    input: ProposeWorkInput,
+  ): Promise<WorkRequest> {
+    const snapshot = this.readSnapshot();
+    const booking = snapshot.bookings.find((b) => b.id === bookingId);
+    const watch = snapshot.watches.find((w) => w.id === booking?.watchId);
+    if (!booking || !watch) {
+      throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
+    }
+    if (!canProposeWork(booking.status)) {
+      throw new DataSourceError(
+        'validation',
+        'Additional work can only be proposed while the watch is on the bench.',
+      );
+    }
+    const note = input.note.trim();
+    if (!note || note.length > WORK_NOTE_MAX) {
+      throw new DataSourceError(
+        'validation',
+        `Describe the finding in 1 to ${WORK_NOTE_MAX} characters.`,
+      );
+    }
+    const pending = snapshot.workRequests.filter(
+      (r) => r.bookingId === bookingId && r.status === 'pending',
+    );
+    const items = snapshot.bookingItems.filter((i) => i.bookingId === bookingId);
+    if ([...items, ...pending].some((w) => sameWork(w, input))) {
+      throw new DataSourceError(
+        'validation',
+        'This work is already in the order or waiting for an answer.',
+      );
+    }
+
+    const line = calculateLineItem(this.catalog, watch.watchClass, input);
+    const nowIso = this.now();
+    // The owner may approve everything, so all open requests must fit together
+    const { endsAt } = previewWorkImpact(
+      booking,
+      {
+        price: line.price,
+        minutes: pending.reduce((sum, r) => sum + r.minutes, line.minutes),
+      },
+      nowIso,
+      this.catalog.studioHours,
+    );
+    if (
+      !isWatchmakerAvailable(
+        snapshot.bookings,
+        booking.watchmakerId,
+        booking.startsAt,
+        endsAt,
+        booking.id,
+      )
+    ) {
+      throw new DataSourceError(
+        'slot_taken',
+        'This work would run into the watchmaker’s next appointment.',
+      );
+    }
+
+    const request: WorkRequest = {
+      id: makeId('wr'),
+      bookingId,
+      serviceId: line.serviceId,
+      zoneId: line.zoneId,
+      serviceName: line.serviceName,
+      price: line.price,
+      minutes: line.minutes,
+      note,
+      status: 'pending',
+      createdAt: nowIso,
+      decidedAt: null,
+    };
+    snapshot.workRequests.push(request);
+    snapshot.session.revision += 1;
+    this.writeSnapshot(snapshot, true);
+    return structuredClone(request);
+  }
+
+  private findPendingWork(snapshot: DataSnapshot, requestId: string) {
+    const request = snapshot.workRequests.find((r) => r.id === requestId);
+    const booking = snapshot.bookings.find((b) => b.id === request?.bookingId);
+    if (!request || !booking) {
+      throw new DataSourceError('not_found', 'Work request not found.');
+    }
+    if (request.status !== 'pending') {
+      throw new DataSourceError(
+        'validation',
+        'This request has already been answered or withdrawn.',
+      );
+    }
+    return { request, booking };
+  }
+
+  async decideWork(
+    requestId: string,
+    decision: WorkDecision,
+  ): Promise<Booking> {
+    const snapshot = this.readSnapshot();
+    const { request, booking } = this.findPendingWork(snapshot, requestId);
+    const nowIso = this.now();
+
+    if (decision === 'approved') {
+      const already = snapshot.bookingItems.some(
+        (i) => i.bookingId === booking.id && sameWork(i, request),
+      );
+      if (already) {
+        throw new DataSourceError(
+          'validation',
+          'This work is already in the order.',
+        );
+      }
+      const impact = previewWorkImpact(
+        booking,
+        request,
+        nowIso,
+        this.catalog.studioHours,
+      );
+      if (
+        !isWatchmakerAvailable(
+          snapshot.bookings,
+          booking.watchmakerId,
+          booking.startsAt,
+          impact.endsAt,
+          booking.id,
+        )
+      ) {
+        throw new DataSourceError(
+          'slot_taken',
+          'Another appointment was booked in the meantime. Nothing was changed; the workshop has to free the time first.',
+        );
+      }
+      snapshot.bookingItems.push({
+        id: `${request.id}-item`,
+        bookingId: booking.id,
+        serviceId: request.serviceId,
+        zoneId: request.zoneId,
+        serviceName: request.serviceName,
+        price: request.price,
+        minutes: request.minutes,
+      });
+      booking.subtotal = impact.subtotal;
+      booking.total = impact.total;
+      booking.endsAt = impact.endsAt;
+    }
+
+    request.status = decision;
+    request.decidedAt = nowIso;
+    snapshot.session.revision += 1;
+    this.writeSnapshot(snapshot, true);
+    return structuredClone(booking);
+  }
+
+  async withdrawWork(requestId: string): Promise<void> {
+    const snapshot = this.readSnapshot();
+    const { request } = this.findPendingWork(snapshot, requestId);
+    request.status = 'withdrawn';
+    request.decidedAt = this.now();
     snapshot.session.revision += 1;
     this.writeSnapshot(snapshot, true);
   }

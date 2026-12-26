@@ -5,9 +5,12 @@ import type {
   DataSnapshot,
   IntakeMarkKind,
   OrderStatus,
+  ProposeWorkInput,
   TimeSlot,
   TimingStage,
   UpdateOrderInput,
+  WorkDecision,
+  WorkRequest,
 } from '../domain/types.ts';
 
 export interface GetSlotsRequest {
@@ -44,6 +47,11 @@ export interface DataSource {
     bookingId: string,
     readings: TimingReadingInput[],
   ): Promise<void>;
+  /** Workshop: ask the owner to agree to extra work. Price and time come from the catalog. */
+  proposeWork(bookingId: string, input: ProposeWorkInput): Promise<WorkRequest>;
+  /** Owner: approving adds the work to the order and moves its completion time. */
+  decideWork(requestId: string, decision: WorkDecision): Promise<Booking>;
+  withdrawWork(requestId: string): Promise<void>;
   resetDemo(): Promise<DataSnapshot>;
   subscribe(listener: () => void): () => void;
 }

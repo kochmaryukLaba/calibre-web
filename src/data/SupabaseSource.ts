@@ -20,12 +20,16 @@ import {
   type IntakeMark,
   type IntakeMarkKind,
   type OrderStatus,
+  type ProposeWorkInput,
   type TimeSlot,
   type TimingReading,
   type TimingStage,
   type UpdateOrderInput,
   type Watch,
   type WatchClassId,
+  type WorkDecision,
+  type WorkRequest,
+  type WorkRequestStatus,
   type ZoneId,
 } from '../domain/types.ts';
 
@@ -44,6 +48,17 @@ function mapRpcError(err: { message?: string; code?: string }): DataSourceError 
     return new DataSourceError('validation', msg);
   }
   return new DataSourceError('offline', msg);
+}
+
+/** Same codes as mapRpcError, but nobody is choosing a slot here. */
+function mapWorkError(err: { message?: string }): DataSourceError {
+  const mapped = mapRpcError(err);
+  return mapped.code === 'slot_taken'
+    ? new DataSourceError(
+        'slot_taken',
+        'This work would run into the watchmaker’s next appointment. Nothing was changed.',
+      )
+    : mapped;
 }
 
 interface DbDemo {
@@ -90,6 +105,36 @@ function mapBooking(row: DbBooking): Booking {
     notes: row.notes,
     createdAt: row.created_at,
     deliveredAt: row.delivered_at,
+  };
+}
+
+interface DbWorkRequest {
+  id: string;
+  booking_id: string;
+  service_id: string;
+  zone_id: string | null;
+  service_name: string;
+  price: number;
+  minutes: number;
+  note: string;
+  status: string;
+  created_at: string;
+  decided_at: string | null;
+}
+
+function mapWorkRequest(row: DbWorkRequest): WorkRequest {
+  return {
+    id: row.id,
+    bookingId: row.booking_id,
+    serviceId: row.service_id,
+    zoneId: row.zone_id as ZoneId | null,
+    serviceName: row.service_name,
+    price: row.price,
+    minutes: row.minutes,
+    note: row.note,
+    status: row.status as WorkRequestStatus,
+    createdAt: row.created_at,
+    decidedAt: row.decided_at,
   };
 }
 
@@ -207,6 +252,7 @@ export class SupabaseSource implements DataSource {
       itemsRes,
       marksRes,
       timingRes,
+      workRes,
     ] = await Promise.all([
       this.client
         .from('demos')
@@ -237,6 +283,10 @@ export class SupabaseSource implements DataSource {
         .from('timing_readings')
         .select('id, booking_id, stage, rate_spd, amplitude_deg, beat_error_ms, water_atm, measured_at')
         .eq('demo_id', this.demoId),
+      this.client
+        .from('work_requests')
+        .select('*')
+        .eq('demo_id', this.demoId),
     ]);
 
     if (
@@ -247,7 +297,8 @@ export class SupabaseSource implements DataSource {
       bookingsRes.error ||
       itemsRes.error ||
       marksRes.error ||
-      timingRes.error
+      timingRes.error ||
+      workRes.error
     ) {
       const firstErr =
         demoRes.error ??
@@ -256,7 +307,8 @@ export class SupabaseSource implements DataSource {
         bookingsRes.error ??
         itemsRes.error ??
         marksRes.error ??
-        timingRes.error;
+        timingRes.error ??
+        workRes.error;
       throw mapRpcError(firstErr ?? { message: 'Demo session missing' });
     }
 
@@ -327,6 +379,9 @@ export class SupabaseSource implements DataSource {
       bookingItems,
       intakeMarks,
       timingReadings,
+      workRequests: ((workRes.data ?? []) as DbWorkRequest[]).map(
+        mapWorkRequest,
+      ),
     };
   }
 
@@ -444,6 +499,47 @@ export class SupabaseSource implements DataSource {
       })),
     });
     if (error) throw mapRpcError(error);
+    this.emit();
+  }
+
+  async proposeWork(
+    bookingId: string,
+    input: ProposeWorkInput,
+  ): Promise<WorkRequest> {
+    const { data, error } = await this.client
+      .rpc('propose_work', {
+        p_booking_id: bookingId,
+        p_service_id: input.serviceId,
+        p_zone_id: input.zoneId,
+        p_note: input.note,
+      })
+      .single<DbWorkRequest>();
+    if (error || !data) {
+      throw mapWorkError(error ?? { message: 'Failed to send the request' });
+    }
+    this.emit();
+    return mapWorkRequest(data);
+  }
+
+  async decideWork(
+    requestId: string,
+    decision: WorkDecision,
+  ): Promise<Booking> {
+    const { data, error } = await this.client
+      .rpc('decide_work', { p_request_id: requestId, p_decision: decision })
+      .single<DbBooking>();
+    if (error || !data) {
+      throw mapWorkError(error ?? { message: 'Failed to save the answer' });
+    }
+    this.emit();
+    return mapBooking(data);
+  }
+
+  async withdrawWork(requestId: string): Promise<void> {
+    const { error } = await this.client.rpc('withdraw_work', {
+      p_request_id: requestId,
+    });
+    if (error) throw mapWorkError(error);
     this.emit();
   }
 
