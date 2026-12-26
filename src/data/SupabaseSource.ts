@@ -57,6 +57,11 @@ function mapWorkError(err: { message?: string }): DataSourceError {
     : mapped;
 }
 
+/** Postgres sends +00:00, the rest of the app compares and sorts ...Z strings. */
+const iso = (value: string): string => new Date(value).toISOString();
+const isoOrNull = (value: string | null): string | null =>
+  value === null ? null : iso(value);
+
 interface DbDemo {
   id: string;
   pair_code: string;
@@ -94,16 +99,16 @@ function mapBooking(row: DbBooking): Booking {
     watchId: row.watch_id,
     watchmakerId: row.watchmaker_id,
     handoffMode: row.handoff_mode as HandoffMode,
-    startsAt: row.starts_at,
-    endsAt: row.ends_at,
+    startsAt: iso(row.starts_at),
+    endsAt: iso(row.ends_at),
     status: row.status as OrderStatus,
     discountPct: row.discount_pct,
     subtotal: row.subtotal,
     total: row.total,
     notes: row.notes,
-    createdAt: row.created_at,
-    deliveredAt: row.delivered_at,
-    rescheduledFrom: row.rescheduled_from,
+    createdAt: iso(row.created_at),
+    deliveredAt: isoOrNull(row.delivered_at),
+    rescheduledFrom: isoOrNull(row.rescheduled_from),
     cancelledByClient: row.cancelled_by_client,
   };
 }
@@ -133,8 +138,8 @@ function mapWorkRequest(row: DbWorkRequest): WorkRequest {
     minutes: row.minutes,
     note: row.note,
     status: row.status as WorkRequestStatus,
-    createdAt: row.created_at,
-    decidedAt: row.decided_at,
+    createdAt: iso(row.created_at),
+    decidedAt: isoOrNull(row.decided_at),
   };
 }
 
@@ -197,8 +202,8 @@ export function mapSnapshot(db: DbSnapshot): DataSnapshot {
       pairCode: db.demo.pair_code,
       nextNumber: db.demo.next_number,
       revision: db.demo.revision,
-      createdAt: db.demo.created_at,
-      expiresAt: db.demo.expires_at,
+      createdAt: iso(db.demo.created_at),
+      expiresAt: iso(db.demo.expires_at),
     },
     clients: db.clients.map(({ id, name, phone }) => ({ id, name, phone })),
     watches: db.watches.map((w) => ({
@@ -236,7 +241,7 @@ export function mapSnapshot(db: DbSnapshot): DataSnapshot {
       amplitudeDeg: t.amplitude_deg,
       beatErrorMs: t.beat_error_ms,
       waterAtm: t.water_atm,
-      measuredAt: t.measured_at,
+      measuredAt: iso(t.measured_at),
     })),
     workRequests: db.work_requests.map(mapWorkRequest),
     orderEvents: db.order_events.map((e) => ({
@@ -245,7 +250,7 @@ export function mapSnapshot(db: DbSnapshot): DataSnapshot {
       kind: e.kind as OrderEventKind,
       actor: e.actor as OrderEvent['actor'],
       data: e.data,
-      createdAt: e.created_at,
+      createdAt: iso(e.created_at),
     })),
   };
 }
@@ -331,7 +336,7 @@ export class SupabaseSource implements DataSource {
     })();
 
     const timeout = new Promise<never>((_, reject) => {
-      window.setTimeout(
+      setTimeout(
         () => reject(new DataSourceError('offline', 'Supabase timed out')),
         timeoutMs,
       );

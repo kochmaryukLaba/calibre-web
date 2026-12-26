@@ -62,4 +62,6 @@ Keys and webhooks are created by a signed-in session with `create_api_key` and `
 
 `npm test` runs the migrations in PGlite and sends real HTTP requests through the gateway. SQL slots and reports are compared with the TypeScript versions the browser uses, and the OpenAPI description with the routes actually served.
 
+`supabase/tests/contract.test.ts` plays one 22-step scenario, from booking to delivery and refusals, against browser data and against the database, and compares every screen's data after each step.
+
 PGlite has a single connection, so behaviour under truly parallel requests rests on Postgres constraints and locks and is not covered by these tests.

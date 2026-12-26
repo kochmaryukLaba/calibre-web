@@ -71,7 +71,8 @@ interface SeedSpec {
   }>;
 }
 
-const SEED_SPECS: readonly SeedSpec[] = [
+/** The SQL seed (migration 10) carries the same orders; the contract test compares them. */
+export const SEED_SPECS: readonly SeedSpec[] = [
   // Active orders (today & upcoming days — non-overlapping per watchmaker)
   {
     id: 'bk-1035',
@@ -497,8 +498,12 @@ export function createDemoSnapshot(
     ).toISOString();
     const endsAt = computeEndsAt(startsAt, quote.totalMinutes, catalog.studioHours);
 
+    // Upcoming visits were booked earlier, never in the future
     const createdAt = new Date(
-      todayUtcStart + (spec.dayOffset - 1) * MS_PER_DAY + 11 * 3_600_000,
+      Math.min(
+        todayUtcStart + (spec.dayOffset - 1) * MS_PER_DAY + 11 * 3_600_000,
+        nowDate.getTime(),
+      ),
     ).toISOString();
 
     const deliveredAt =
