@@ -1,0 +1,6 @@
+# Both functions check their own callers: "api" by API key, "webhooks" by the secret key.
+[functions.api]
+verify_jwt = false
+
+[functions.webhooks]
+verify_jwt = false

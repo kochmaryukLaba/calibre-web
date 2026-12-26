@@ -29,6 +29,13 @@ A watch service studio in the browser: clients take a mechanical watch apart in 
 - Kanban board and order card with intake marks and timegrapher readings
 - Watchmaker schedule by day and week
 - Revenue and workload overview, client list, CSV export
+- History of every order: what changed, when and who did it
+
+**For other systems**
+- HTTP API with keys, limits, safe retries and an OpenAPI description
+- Signed webhooks with a queue and retries
+
+`npm run api` starts the whole backend on your computer, no account needed. How it is built: [docs/backend.md](docs/backend.md). The live demo does not use it: its data stays in your browser.
 
 ## How it works
 
@@ -50,7 +57,8 @@ npm run dev
 
 | Command | What it does |
 | --- | --- |
-| `npm test` | Business rules, local data source and SQL migrations (in PGlite) |
+| `npm run api` | Backend with demo orders on `localhost:8787` |
+| `npm test` | Business rules, SQL migrations (in PGlite), HTTP API and webhooks |
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | ESLint |
 | `npm run build` | Production build |

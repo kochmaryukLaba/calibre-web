@@ -1,4 +1,5 @@
 import { calculateLineItem, calculateQuote } from '../domain/price.ts';
+import { reconstructOrderEvents } from '../domain/orderEvents.ts';
 import { computeEndsAt } from '../domain/schedule.ts';
 import type {
   Booking,
@@ -567,7 +568,7 @@ export function createDemoSnapshot(
     });
   }
 
-  return {
+  const snapshot: DataSnapshot = {
     mode: 'local',
     session: {
       id: `local-${generatePairCode().toLowerCase()}`,
@@ -584,5 +585,8 @@ export function createDemoSnapshot(
     intakeMarks,
     timingReadings,
     workRequests,
+    orderEvents: [],
   };
+  snapshot.orderEvents = reconstructOrderEvents(snapshot, nowIso);
+  return snapshot;
 }

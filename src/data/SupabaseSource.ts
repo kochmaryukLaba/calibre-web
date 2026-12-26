@@ -6,26 +6,22 @@ import type {
   IntakeMarkInput,
   TimingReadingInput,
 } from './DataSource.ts';
-import { getAvailableSlots } from '../domain/schedule.ts';
 import {
   DataSourceError,
   type Booking,
-  type BookingItem,
   type Catalog,
   type Client,
   type CreateBookingInput,
   type DataSnapshot,
-  type DemoSession,
   type HandoffMode,
-  type IntakeMark,
   type IntakeMarkKind,
+  type OrderEvent,
+  type OrderEventKind,
   type OrderStatus,
   type ProposeWorkInput,
   type TimeSlot,
-  type TimingReading,
   type TimingStage,
   type UpdateOrderInput,
-  type Watch,
   type WatchClassId,
   type WorkDecision,
   type WorkRequest,
@@ -142,8 +138,123 @@ function mapWorkRequest(row: DbWorkRequest): WorkRequest {
   };
 }
 
+interface DbSnapshot {
+  demo: DbDemo;
+  clients: Client[];
+  watches: {
+    id: string;
+    client_id: string;
+    brand: string;
+    model: string;
+    reference: string;
+    serial: string;
+    watch_class: string;
+  }[];
+  bookings: DbBooking[];
+  booking_items: {
+    id: string;
+    booking_id: string;
+    service_id: string;
+    zone_id: string | null;
+    service_name: string;
+    price: number;
+    minutes: number;
+  }[];
+  intake_marks: {
+    id: string;
+    booking_id: string;
+    x: number;
+    y: number;
+    kind: string;
+    note: string;
+  }[];
+  timing_readings: {
+    id: string;
+    booking_id: string;
+    stage: string;
+    rate_spd: number;
+    amplitude_deg: number;
+    beat_error_ms: number;
+    water_atm: number;
+    measured_at: string;
+  }[];
+  work_requests: DbWorkRequest[];
+  order_events: {
+    id: number;
+    booking_id: string;
+    kind: string;
+    actor: string;
+    data: OrderEvent['data'];
+    created_at: string;
+  }[];
+}
+
+export function mapSnapshot(db: DbSnapshot): DataSnapshot {
+  return {
+    mode: 'cloud',
+    session: {
+      id: db.demo.id,
+      pairCode: db.demo.pair_code,
+      nextNumber: db.demo.next_number,
+      revision: db.demo.revision,
+      createdAt: db.demo.created_at,
+      expiresAt: db.demo.expires_at,
+    },
+    clients: db.clients.map(({ id, name, phone }) => ({ id, name, phone })),
+    watches: db.watches.map((w) => ({
+      id: w.id,
+      clientId: w.client_id,
+      brand: w.brand,
+      model: w.model,
+      reference: w.reference,
+      serial: w.serial,
+      watchClass: w.watch_class as WatchClassId,
+    })),
+    bookings: db.bookings.map(mapBooking),
+    bookingItems: db.booking_items.map((i) => ({
+      id: i.id,
+      bookingId: i.booking_id,
+      serviceId: i.service_id,
+      zoneId: i.zone_id as ZoneId | null,
+      serviceName: i.service_name,
+      price: i.price,
+      minutes: i.minutes,
+    })),
+    intakeMarks: db.intake_marks.map((m) => ({
+      id: m.id,
+      bookingId: m.booking_id,
+      x: m.x,
+      y: m.y,
+      kind: m.kind as IntakeMarkKind,
+      note: m.note,
+    })),
+    timingReadings: db.timing_readings.map((t) => ({
+      id: t.id,
+      bookingId: t.booking_id,
+      stage: t.stage as TimingStage,
+      rateSpd: t.rate_spd,
+      amplitudeDeg: t.amplitude_deg,
+      beatErrorMs: t.beat_error_ms,
+      waterAtm: t.water_atm,
+      measuredAt: t.measured_at,
+    })),
+    workRequests: db.work_requests.map(mapWorkRequest),
+    orderEvents: db.order_events.map((e) => ({
+      id: String(e.id),
+      bookingId: e.booking_id,
+      kind: e.kind as OrderEventKind,
+      actor: e.actor as OrderEvent['actor'],
+      data: e.data,
+      createdAt: e.created_at,
+    })),
+  };
+}
+
 export class SupabaseSource implements DataSource {
   readonly mode = 'cloud' as const;
+
+  /** A booking whose answer never arrived. Sending it again must not book twice. */
+  private unanswered: { payload: string; key: string } | null = null;
 
   private readonly client: SupabaseClient;
   private readonly demoId: string;
@@ -248,187 +359,71 @@ export class SupabaseSource implements DataSource {
   }
 
   async getSnapshot(): Promise<DataSnapshot> {
-    const [
-      demoRes,
-      clientsRes,
-      watchesRes,
-      bookingsRes,
-      itemsRes,
-      marksRes,
-      timingRes,
-      workRes,
-    ] = await Promise.all([
-      this.client
-        .from('demos')
-        .select('*')
-        .eq('id', this.demoId)
-        .single<DbDemo>(),
-      this.client
-        .from('clients')
-        .select('id, name, phone')
-        .eq('demo_id', this.demoId),
-      this.client
-        .from('watches')
-        .select('id, client_id, brand, model, reference, serial, watch_class')
-        .eq('demo_id', this.demoId),
-      this.client
-        .from('bookings')
-        .select('*')
-        .eq('demo_id', this.demoId),
-      this.client
-        .from('booking_items')
-        .select('id, booking_id, service_id, zone_id, service_name, price, minutes')
-        .eq('demo_id', this.demoId),
-      this.client
-        .from('intake_marks')
-        .select('id, booking_id, x, y, kind, note')
-        .eq('demo_id', this.demoId),
-      this.client
-        .from('timing_readings')
-        .select('id, booking_id, stage, rate_spd, amplitude_deg, beat_error_ms, water_atm, measured_at')
-        .eq('demo_id', this.demoId),
-      this.client
-        .from('work_requests')
-        .select('*')
-        .eq('demo_id', this.demoId),
-    ]);
-
-    if (
-      demoRes.error ||
-      !demoRes.data ||
-      clientsRes.error ||
-      watchesRes.error ||
-      bookingsRes.error ||
-      itemsRes.error ||
-      marksRes.error ||
-      timingRes.error ||
-      workRes.error
-    ) {
-      const firstErr =
-        demoRes.error ??
-        clientsRes.error ??
-        watchesRes.error ??
-        bookingsRes.error ??
-        itemsRes.error ??
-        marksRes.error ??
-        timingRes.error ??
-        workRes.error;
-      throw mapRpcError(firstErr ?? { message: 'Demo session missing' });
+    const { data, error } = await this.client.rpc('get_snapshot', {
+      p_demo_id: this.demoId,
+    });
+    if (error || !data) {
+      throw mapRpcError(error ?? { message: 'Demo session missing' });
     }
-
-    const session: DemoSession = {
-      id: demoRes.data.id,
-      pairCode: demoRes.data.pair_code,
-      nextNumber: demoRes.data.next_number,
-      revision: demoRes.data.revision,
-      createdAt: demoRes.data.created_at,
-      expiresAt: demoRes.data.expires_at,
-    };
-
-    const clients: Client[] = (clientsRes.data ?? []).map((c) => ({
-      id: c.id as string,
-      name: c.name as string,
-      phone: c.phone as string,
-    }));
-
-    const watches: Watch[] = (watchesRes.data ?? []).map((w) => ({
-      id: w.id as string,
-      clientId: w.client_id as string,
-      brand: w.brand as string,
-      model: w.model as string,
-      reference: w.reference as string,
-      serial: w.serial as string,
-      watchClass: w.watch_class as WatchClassId,
-    }));
-
-    const bookings: Booking[] = (
-      (bookingsRes.data ?? []) as DbBooking[]
-    ).map(mapBooking);
-
-    const bookingItems: BookingItem[] = (itemsRes.data ?? []).map((i) => ({
-      id: i.id as string,
-      bookingId: i.booking_id as string,
-      serviceId: i.service_id as string,
-      zoneId: (i.zone_id as ZoneId | null) ?? null,
-      serviceName: i.service_name as string,
-      price: Number(i.price),
-      minutes: Number(i.minutes),
-    }));
-
-    const intakeMarks: IntakeMark[] = (marksRes.data ?? []).map((m) => ({
-      id: m.id as string,
-      bookingId: m.booking_id as string,
-      x: Number(m.x),
-      y: Number(m.y),
-      kind: m.kind as IntakeMarkKind,
-      note: m.note as string,
-    }));
-
-    const timingReadings: TimingReading[] = (timingRes.data ?? []).map((t) => ({
-      id: t.id as string,
-      bookingId: t.booking_id as string,
-      stage: t.stage as TimingStage,
-      rateSpd: Number(t.rate_spd),
-      amplitudeDeg: Number(t.amplitude_deg),
-      beatErrorMs: Number(t.beat_error_ms),
-      waterAtm: Number(t.water_atm),
-      measuredAt: t.measured_at as string,
-    }));
-
-    return {
-      mode: 'cloud',
-      session,
-      clients,
-      watches,
-      bookings,
-      bookingItems,
-      intakeMarks,
-      timingReadings,
-      workRequests: ((workRes.data ?? []) as DbWorkRequest[]).map(
-        mapWorkRequest,
-      ),
-    };
+    return mapSnapshot(data as DbSnapshot);
   }
 
   async getSlots(params: GetSlotsRequest): Promise<TimeSlot[]> {
-    const snap = await this.getSnapshot();
-    return getAvailableSlots({
-      catalog: CATALOG,
-      bookings: snap.bookings,
-      dateUtc: params.dateUtc,
-      durationMinutes: params.durationMinutes,
-      watchmakerId: params.watchmakerId,
-      nowIso: new Date().toISOString(),
+    const { data, error } = await this.client.rpc('get_slots', {
+      p_demo_id: this.demoId,
+      p_date: params.dateUtc,
+      p_minutes: params.durationMinutes,
+      p_watchmaker_id: params.watchmakerId,
     });
+    if (error) throw mapRpcError(error);
+    const rows = (data ?? []) as {
+      watchmaker_id: string;
+      available_watchmaker_ids: string[];
+      starts_at: string;
+      ends_at: string;
+    }[];
+    return rows.map((slot) => ({
+      watchmakerId: slot.watchmaker_id,
+      availableWatchmakerIds: slot.available_watchmaker_ids,
+      startsAt: new Date(slot.starts_at).toISOString(),
+      endsAt: new Date(slot.ends_at).toISOString(),
+    }));
   }
 
   async createBooking(input: CreateBookingInput): Promise<Booking> {
+    const payload = {
+      watch_class: input.watchClass,
+      watchmaker_id: input.watchmakerId,
+      starts_at: input.startsAt,
+      handoff_mode: input.handoffMode,
+      client_name: input.clientName,
+      client_phone: input.clientPhone,
+      watch_brand: input.watchBrand,
+      watch_model: input.watchModel,
+      watch_reference: input.watchReference,
+      watch_serial: input.watchSerial ?? '',
+      notes: input.notes ?? '',
+      items: input.items.map((item) => ({
+        service_id: item.serviceId,
+        zone_id: item.zoneId,
+      })),
+    };
+    const fingerprint = JSON.stringify(payload);
+    if (this.unanswered?.payload !== fingerprint) {
+      this.unanswered = { payload: fingerprint, key: crypto.randomUUID() };
+    }
+
     const { data, error } = await this.client
       .rpc('create_booking', {
         p_demo_id: this.demoId,
-        p_payload: {
-          watch_class: input.watchClass,
-          watchmaker_id: input.watchmakerId,
-          starts_at: input.startsAt,
-          handoff_mode: input.handoffMode,
-          client_name: input.clientName,
-          client_phone: input.clientPhone,
-          watch_brand: input.watchBrand,
-          watch_model: input.watchModel,
-          watch_reference: input.watchReference,
-          watch_serial: input.watchSerial ?? '',
-          notes: input.notes ?? '',
-          items: input.items.map((item) => ({
-            service_id: item.serviceId,
-            zone_id: item.zoneId,
-          })),
-        },
+        p_payload: { ...payload, idempotency_key: this.unanswered.key },
       })
       .single<DbBooking>();
 
     if (error || !data) {
       throw mapRpcError(error ?? { message: 'Failed to create booking' });
     }
+    this.unanswered = null;
     this.emit();
     return mapBooking(data);
   }

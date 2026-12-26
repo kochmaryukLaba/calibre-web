@@ -206,6 +206,28 @@ export interface Booking {
   cancelledByClient: boolean;
 }
 
+export type OrderEventKind =
+  | 'order.created'
+  | 'order.status_changed'
+  | 'order.rescheduled'
+  | 'order.updated'
+  | 'work.proposed'
+  | 'work.approved'
+  | 'work.declined'
+  | 'work.withdrawn'
+  | 'intake.recorded'
+  | 'timing.recorded';
+
+/** One line of the order history. Events are only ever added. */
+export interface OrderEvent {
+  id: string;
+  bookingId: string;
+  kind: OrderEventKind;
+  actor: 'client' | 'workshop' | 'api';
+  data: Record<string, string | number>;
+  createdAt: string;
+}
+
 export interface DataSnapshot {
   mode: 'local' | 'cloud';
   session: DemoSession;
@@ -216,6 +238,8 @@ export interface DataSnapshot {
   intakeMarks: IntakeMark[];
   timingReadings: TimingReading[];
   workRequests: WorkRequest[];
+  /** In the order they happened */
+  orderEvents: OrderEvent[];
 }
 
 export interface OrderView extends Booking {
@@ -227,6 +251,8 @@ export interface OrderView extends Booking {
   timingReadings: TimingReading[];
   /** Newest first */
   workRequests: WorkRequest[];
+  /** Newest first */
+  events: OrderEvent[];
   totalMinutes: number;
 }
 

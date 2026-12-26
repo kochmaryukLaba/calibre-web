@@ -57,6 +57,7 @@ describe('Supabase additional work and client changes (PGlite)', () => {
     await db.exec(`
       CREATE ROLE anon NOLOGIN;
       CREATE ROLE authenticated NOLOGIN;
+      CREATE ROLE service_role NOLOGIN;
       CREATE SCHEMA auth;
       CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
         SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
@@ -83,13 +84,15 @@ describe('Supabase additional work and client changes (PGlite)', () => {
   });
 
   it('approval adds the item, applies the discount and moves completion', async () => {
-    const order = await benchOrder('claire', '2027-02-01T17:30:00Z');
+    const order = await benchOrder('claire', '2027-02-01T17:00:00Z');
+    // Work ran late, so approval has to cross the closing time
+    await db.query(`UPDATE public.bookings SET ends_at = ends_at + interval '30 minutes' WHERE id = $1`, [order.id]);
     await one(OWNER, 'SELECT * FROM public.update_order($1, 10)', [order.id]);
     const request = await propose(order.id);
     expect(request).toMatchObject({ price: 180, minutes: 60 });
     const after = await decide(request.id, 'approved');
     expect(after).toMatchObject({ subtotal: 275, total: 248 });
-    // 17:30 + 55 min + 60 min crosses the 19:00 closing time
+    // 18:25 + 60 min crosses the 19:00 closing time
     expect(after.ends_at.toISOString()).toBe('2027-02-02T10:25:00.000Z');
     const items = await one(OWNER, 'SELECT count(*)::int AS n, sum(price)::int AS sum FROM public.booking_items WHERE booking_id = $1', [order.id]);
     expect(items).toEqual({ n: 2, sum: 275 });

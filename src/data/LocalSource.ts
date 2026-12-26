@@ -7,6 +7,7 @@ import type {
 } from './DataSource.ts';
 import { createDemoSnapshot } from './seed.ts';
 import { canTransitionStatus } from '../domain/kpi.ts';
+import { diffOrderEvents, reconstructOrderEvents } from '../domain/orderEvents.ts';
 import {
   calculateDiscountedTotal,
   calculateLineItem,
@@ -205,6 +206,7 @@ export class LocalSource implements DataSource {
             booking.rescheduledFrom ??= null;
             booking.cancelledByClient ??= false;
           }
+          parsed.snapshot.orderEvents ??= reconstructOrderEvents(parsed.snapshot, this.now());
           return parsed.snapshot;
         }
       } catch {
@@ -215,6 +217,12 @@ export class LocalSource implements DataSource {
     const fresh = createDemoSnapshot(this.catalog, this.now());
     this.writeSnapshot(fresh, false);
     return fresh;
+  }
+
+  /** Saves a change of the current session and adds what changed to the order history. */
+  private commit(snapshot: DataSnapshot): void {
+    snapshot.orderEvents.push(...diffOrderEvents(this.readSnapshot(), snapshot, this.now()));
+    this.writeSnapshot(snapshot, true);
   }
 
   private writeSnapshot(snapshot: DataSnapshot, notify = true): void {
@@ -285,6 +293,9 @@ export class LocalSource implements DataSource {
         'validation',
         'Booking start time must be in the future.',
       );
+    }
+    if (!isStudioSlot(input.startsAt, this.catalog.studioHours)) {
+      throw new DataSourceError('validation', 'Please choose a studio slot.');
     }
 
     const startsAt = new Date(startsAtMs).toISOString();
@@ -381,7 +392,7 @@ export class LocalSource implements DataSource {
       });
     });
 
-    this.writeSnapshot(snapshot, true);
+    this.commit(snapshot);
     return structuredClone(booking);
   }
 
@@ -442,7 +453,7 @@ export class LocalSource implements DataSource {
     booking.startsAt = nextStart;
     booking.endsAt = nextEnd;
     snapshot.session.revision += 1;
-    this.writeSnapshot(snapshot, true);
+    this.commit(snapshot);
     return structuredClone(booking);
   }
 
@@ -488,7 +499,7 @@ export class LocalSource implements DataSource {
     booking.deliveredAt = status === 'delivered' ? this.now() : null;
     snapshot.session.revision += 1;
 
-    this.writeSnapshot(snapshot, true);
+    this.commit(snapshot);
     return structuredClone(booking);
   }
 
@@ -570,7 +581,7 @@ export class LocalSource implements DataSource {
     }
 
     snapshot.session.revision += 1;
-    this.writeSnapshot(snapshot, true);
+    this.commit(snapshot);
     return structuredClone(booking);
   }
 
@@ -599,7 +610,7 @@ export class LocalSource implements DataSource {
     });
 
     snapshot.session.revision += 1;
-    this.writeSnapshot(snapshot, true);
+    this.commit(snapshot);
   }
 
   async saveTimingReadings(
@@ -638,7 +649,7 @@ export class LocalSource implements DataSource {
     }
 
     snapshot.session.revision += 1;
-    this.writeSnapshot(snapshot, true);
+    this.commit(snapshot);
   }
 
   async proposeWork(
@@ -717,7 +728,7 @@ export class LocalSource implements DataSource {
     };
     snapshot.workRequests.push(request);
     snapshot.session.revision += 1;
-    this.writeSnapshot(snapshot, true);
+    this.commit(snapshot);
     return structuredClone(request);
   }
 
@@ -791,7 +802,7 @@ export class LocalSource implements DataSource {
     request.status = decision;
     request.decidedAt = nowIso;
     snapshot.session.revision += 1;
-    this.writeSnapshot(snapshot, true);
+    this.commit(snapshot);
     return structuredClone(booking);
   }
 
@@ -801,7 +812,7 @@ export class LocalSource implements DataSource {
     request.status = 'withdrawn';
     request.decidedAt = this.now();
     snapshot.session.revision += 1;
-    this.writeSnapshot(snapshot, true);
+    this.commit(snapshot);
   }
 
   async setWatchSerial(bookingId: string, serial: string): Promise<void> {
@@ -813,7 +824,7 @@ export class LocalSource implements DataSource {
     }
     watch.serial = validateSerial(serial);
     snapshot.session.revision += 1;
-    this.writeSnapshot(snapshot, true);
+    this.commit(snapshot);
   }
 
   async resetDemo(): Promise<DataSnapshot> {

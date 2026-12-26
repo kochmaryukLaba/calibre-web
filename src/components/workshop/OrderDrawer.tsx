@@ -17,6 +17,7 @@ import {
   type OrderView,
 } from '../../domain/types.ts';
 import { WatchSchematic2D } from '../watch/WatchSchematic2D.tsx';
+import { OrderHistorySection } from './OrderHistorySection.tsx';
 import { WatchSerialSection } from './WatchSerialSection.tsx';
 import { WorkRequestsSection } from './WorkRequestsSection.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
@@ -679,6 +680,8 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
               </Button>
             </div>
           </div>
+
+          <OrderHistorySection key={`history-${order.id}`} order={order} />
         </div>
       </div>
     </div>
