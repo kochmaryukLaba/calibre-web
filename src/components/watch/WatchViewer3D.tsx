@@ -623,12 +623,12 @@ export function WatchViewer3D({
           <div ref={containerRef} className="h-full w-full" />
           <div className="pointer-events-none absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-[11px] text-muted/85">
             <span className="rounded-[4px] bg-bg/90 px-1.5 py-0.5 font-mono">
-              Drag to inspect · Click any layer
+              Drag to turn · Tap a part
             </span>
             <span className="hidden sm:inline font-mono text-brass/90">
               {selectedZones.length > 0
-                ? `${selectedZones.length} assembly selected`
-                : '5 assemblies'}
+                ? `${selectedZones.length} ${selectedZones.length === 1 ? 'part' : 'parts'} selected`
+                : '5 parts'}
             </span>
           </div>
         </div>

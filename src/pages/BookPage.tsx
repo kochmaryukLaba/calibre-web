@@ -148,7 +148,12 @@ export function BookPage() {
   const [watchClass, setWatchClass] = useState<WatchClassId>(initialClass);
   const [editionId, setEditionId] = useState<WatchEditionId>(() => {
     const param = searchParams.get('edition') as WatchEditionId | null;
-    if (param && WATCH_EDITIONS.some((e) => e.id === param)) {
+    if (
+      param &&
+      WATCH_EDITIONS.some(
+        (e) => e.id === param && e.watchClass === initialClass,
+      )
+    ) {
       return param;
     }
     return getDefaultEditionForClass(initialClass).id;
@@ -215,21 +220,6 @@ export function BookPage() {
     }
     return null;
   }, [catalog.packages, selections.length, selectionKeys]);
-
-  const handleEditionChange = (nextEditionId: WatchEditionId) => {
-    const spec = WATCH_EDITIONS.find((e) => e.id === nextEditionId);
-    if (!spec) return;
-    setEditionId(spec.id);
-    if (spec.watchClass !== watchClass) {
-      setWatchClass(spec.watchClass);
-      setSelectedSlot(null);
-    }
-    if (!watchDetailsEdited) {
-      setWatchBrand('Calibre Studio');
-      setWatchModel(spec.name);
-      setWatchReference(spec.reference);
-    }
-  };
 
   const handleClassChange = (nextClass: WatchClassId) => {
     setWatchClass(nextClass);
@@ -381,7 +371,7 @@ export function BookPage() {
     : null;
 
   return (
-    <div className="space-y-6 pb-24 lg:pb-8">
+    <div className="space-y-6 lg:pb-8">
       {/* Header + Stepper */}
       <div className="flex flex-col gap-4 border-b border-line pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -396,7 +386,7 @@ export function BookPage() {
 
         <ol
           aria-label="Booking progress"
-          className="flex items-center gap-1.5 font-mono text-xs"
+          className="flex shrink-0 items-center gap-1.5 font-mono text-xs"
         >
           {[
             { num: 1 as const, label: 'Watch & work', enabled: true },
@@ -412,7 +402,7 @@ export function BookPage() {
                   disabled={!s.enabled}
                   onClick={() => s.enabled && goToStep(s.num)}
                   aria-current={isCurrent ? 'step' : undefined}
-                  className={`inline-flex items-center gap-1.5 rounded-[6px] border px-3 py-2.5 lg:px-2.5 lg:py-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-[6px] border px-3 py-2.5 lg:px-2.5 lg:py-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                     isCurrent
                       ? 'border-brass bg-brass text-bg font-medium'
                       : isComplete
@@ -439,7 +429,7 @@ export function BookPage() {
           {/* =============================================================== */}
           {step === 1 && (
             <>
-              {/* Class tabs + 6 Calibre Editions selector */}
+              {/* Class tabs + the finishes of that class */}
               <div className="space-y-2.5">
                 <div
                   role="radiogroup"
@@ -469,10 +459,10 @@ export function BookPage() {
 
                 <div
                   role="radiogroup"
-                  aria-label="Watch model edition"
+                  aria-label="Finish"
                   className="flex flex-wrap gap-1.5"
                 >
-                  {WATCH_EDITIONS.map((ed) => {
+                  {WATCH_EDITIONS.filter((ed) => ed.watchClass === watchClass).map((ed) => {
                     const active = editionId === ed.id;
                     return (
                       <button
@@ -480,7 +470,7 @@ export function BookPage() {
                         type="button"
                         role="radio"
                         aria-checked={active}
-                        onClick={() => handleEditionChange(ed.id)}
+                        onClick={() => setEditionId(ed.id)}
                         className={`inline-flex items-center gap-2 rounded-[6px] border px-2.5 py-2.5 lg:py-1.5 text-[11px] transition-colors cursor-pointer ${
                           active
                             ? 'border-brass/70 bg-brass-soft text-text'
@@ -510,13 +500,13 @@ export function BookPage() {
               />
 
               {/* Subtle inline package presets (no extra cards) */}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
-                <span className="inline-flex items-center gap-1.5 text-muted/80">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                <span className="inline-flex w-full items-center gap-1.5 sm:mr-1 sm:w-auto">
                   <Sparkles
                     className="h-3.5 w-3.5 text-brass"
                     aria-hidden="true"
                   />
-                  Presets:
+                  Packages
                 </span>
                 {catalog.packages.map((pkg) => {
                   const pkgQuote = calculatePackageQuote(
@@ -531,13 +521,16 @@ export function BookPage() {
                       type="button"
                       aria-pressed={isActive}
                       onClick={() => applyPackage(pkg.id)}
-                      className={`transition-colors underline-offset-4 cursor-pointer ${
+                      className={`rounded-[6px] border px-2.5 py-2.5 transition-colors cursor-pointer lg:py-1.5 ${
                         isActive
-                          ? 'text-brass underline font-medium'
-                          : 'text-muted hover:text-text hover:underline'
+                          ? 'border-brass/70 bg-brass-soft text-text'
+                          : 'border-white/[0.07] text-muted hover:border-white/20 hover:text-text'
                       }`}
                     >
-                      {pkg.name} (<RollingMoney value={pkgQuote.total} />)
+                      {pkg.name}{' '}
+                      <span className="font-mono text-text/90">
+                        <RollingMoney value={pkgQuote.total} />
+                      </span>
                     </button>
                   );
                 })}
@@ -575,10 +568,10 @@ export function BookPage() {
                     }`}
                   >
                     <div className="text-sm font-semibold text-text">
-                      Any available master
+                      Any watchmaker
                     </div>
                     <div className="mt-0.5 text-xs text-muted">
-                      Fastest bench allocation across all 4 watchmakers
+                      The earliest free time among all four
                     </div>
                   </button>
 
@@ -680,7 +673,7 @@ export function BookPage() {
                 ) : slots.length === 0 ? (
                   <Panel className="p-6 text-sm text-muted">
                     No free times for this watchmaker on{' '}
-                    {formatUtcDate(`${dateUtc}T12:00:00.000Z`)}. Try another date or select &ldquo;Any available master&rdquo;.
+                    {formatUtcDate(`${dateUtc}T12:00:00.000Z`)}. Try another date or select &ldquo;Any watchmaker&rdquo;.
                   </Panel>
                 ) : (
                   <div className="grid gap-2.5 sm:grid-cols-2 md:grid-cols-4">
@@ -960,7 +953,7 @@ export function BookPage() {
         {/* SINGLE UNIFIED RIGHT PANEL (Services on Step 1 + Live Estimate)   */}
         {/* ================================================================= */}
         <aside className="lg:sticky lg:top-20">
-          <div className="rounded-[12px] border border-white/[0.07] bg-surface/75 backdrop-blur-md overflow-hidden">
+          <div className="rounded-[12px] border border-white/[0.07] bg-surface/75 lg:backdrop-blur-md overflow-hidden">
             {step === 1 && (
               <div className="divide-y divide-white/[0.06] px-4 pt-3 pb-2">
                 <div className="pb-2.5">
@@ -1060,7 +1053,8 @@ export function BookPage() {
               </div>
             )}
 
-            <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-surface/95 px-4 py-3 backdrop-blur-md lg:static lg:border-t lg:border-white/[0.06] lg:bg-bg/45 lg:p-4 lg:backdrop-blur-none space-y-3.5">
+            {/* No filter or transform on its parents: they would pin the bar to the card */}
+            <div className="price-bar fixed inset-x-0 bottom-0 z-30 border-t border-white/[0.08] bg-surface/95 px-4 py-3 backdrop-blur-md lg:static lg:border-t lg:border-white/[0.06] lg:bg-bg/45 lg:p-4 lg:backdrop-blur-none space-y-3.5">
               <div className="flex items-center justify-between gap-4 font-mono tabular-nums lg:items-baseline">
                 <div>
                   <div className="text-xl font-semibold text-brass lg:text-2xl">
@@ -1146,7 +1140,7 @@ export function BookPage() {
               {step === 1 && (
                 <Button
                   variant="primary"
-                  className="hidden lg:inline-flex w-full"
+                  className="w-full max-lg:hidden"
                   disabled={!canGoStep2}
                   onClick={() => goToStep(2)}
                 >

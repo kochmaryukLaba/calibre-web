@@ -67,6 +67,13 @@
   }
 }
 
+/* Keep the page end clear of the phone price bar */
+@media (max-width: 1023px) {
+  #root:has(.price-bar) footer {
+    padding-bottom: 5.5rem;
+  }
+}
+
 @media print {
   @page {
     size: A4 portrait;

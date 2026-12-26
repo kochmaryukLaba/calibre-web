@@ -1,8 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
+import { BrowserRouter, Route, Routes } from 'react-router';
 import { DataProvider } from './data/DataContext.tsx';
 import { AppLayout } from './components/layout/AppLayout.tsx';
 import { HomePage } from './pages/HomePage.tsx';
+import { NotFoundPage } from './pages/NotFoundPage.tsx';
 
 const BookPage = lazy(() =>
   import('./pages/BookPage.tsx').then((m) => ({ default: m.BookPage })),
@@ -94,7 +95,7 @@ export function App() {
                 path="/workshop/clients"
                 element={<WorkshopClientsPage />}
               />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Routes>
         </Suspense>
