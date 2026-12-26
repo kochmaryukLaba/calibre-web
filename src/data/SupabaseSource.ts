@@ -86,6 +86,8 @@ interface DbBooking {
   notes: string;
   created_at: string;
   delivered_at: string | null;
+  rescheduled_from: string | null;
+  cancelled_by_client: boolean;
 }
 
 function mapBooking(row: DbBooking): Booking {
@@ -105,6 +107,8 @@ function mapBooking(row: DbBooking): Booking {
     notes: row.notes,
     createdAt: row.created_at,
     deliveredAt: row.delivered_at,
+    rescheduledFrom: row.rescheduled_from,
+    cancelledByClient: row.cancelled_by_client,
   };
 }
 
@@ -422,6 +426,34 @@ export class SupabaseSource implements DataSource {
 
     if (error || !data) {
       throw mapRpcError(error ?? { message: 'Failed to create booking' });
+    }
+    this.emit();
+    return mapBooking(data);
+  }
+
+  async rescheduleBooking(
+    bookingId: string,
+    startsAt: string,
+  ): Promise<Booking> {
+    const { data, error } = await this.client
+      .rpc('reschedule_booking', {
+        p_booking_id: bookingId,
+        p_starts_at: startsAt,
+      })
+      .single<DbBooking>();
+    if (error || !data) {
+      throw mapRpcError(error ?? { message: 'Failed to move the booking' });
+    }
+    this.emit();
+    return mapBooking(data);
+  }
+
+  async cancelBooking(bookingId: string): Promise<Booking> {
+    const { data, error } = await this.client
+      .rpc('cancel_booking', { p_booking_id: bookingId })
+      .single<DbBooking>();
+    if (error || !data) {
+      throw mapRpcError(error ?? { message: 'Failed to cancel the booking' });
     }
     this.emit();
     return mapBooking(data);

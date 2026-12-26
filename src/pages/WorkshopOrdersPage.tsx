@@ -88,6 +88,14 @@ function OrderCardContent({
           {order.workRequests.some((r) => r.status === 'pending') && (
             <div className="mt-1 text-[11px] text-brass">Awaiting client</div>
           )}
+          {order.status === 'received' && order.rescheduledFrom && (
+            <div className="mt-1 text-[11px] text-brass">Moved by client</div>
+          )}
+          {order.cancelledByClient && (
+            <div className="mt-1 text-[11px] text-status-cancelled">
+              Cancelled by client
+            </div>
+          )}
           <div className="mt-1 text-sm font-medium text-text leading-snug">
             {order.watch.brand} {order.watch.model}
           </div>

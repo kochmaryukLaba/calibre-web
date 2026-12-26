@@ -15,6 +15,7 @@ import {
   BOARD_STATUSES,
   type OrderStatus,
 } from '../domain/types.ts';
+import { canClientChange } from '../domain/clientChanges.ts';
 import {
   ORDER_STATUS_LABELS,
   formatCurrency,
@@ -23,6 +24,7 @@ import {
   formatUtcDateTime,
 } from '../domain/format.ts';
 import { WatchSchematic2D } from '../components/watch/WatchSchematic2D.tsx';
+import { BookingChange } from '../components/track/BookingChange.tsx';
 import { WorkApproval } from '../components/track/WorkApproval.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { StatusBadge } from '../components/ui/StatusBadge.tsx';
@@ -324,7 +326,11 @@ export function TrackOrderPage() {
                     <span className="font-semibold text-brass">
                       Current Bench Note:{' '}
                     </span>
-                    {STAGE_NOTES[matchedOrder.status]}
+                    {canClientChange(matchedOrder, new Date().toISOString())
+                      ? matchedOrder.handoffMode === 'studio'
+                        ? 'Your booking is confirmed. Please bring the watch to the studio at the scheduled time.'
+                        : 'Your booking is confirmed. The courier will collect the watch for the scheduled time.'
+                      : STAGE_NOTES[matchedOrder.status]}
                     {matchedOrder.notes && (
                       <span className="block mt-1 text-muted">
                         Watchmaker log: &ldquo;{matchedOrder.notes}&rdquo;
@@ -388,10 +394,16 @@ export function TrackOrderPage() {
                 </dd>
               </div>
             </dl>
+
+            <BookingChange
+              key={matchedOrder.id}
+              order={matchedOrder}
+              onBeforeCancel={() => selectSample(matchedOrder.number)}
+            />
           </Panel>
 
           {/* Bottom 2-Column Inspection Details: 2D Defect Map + Timegrapher & Scope */}
-          <div className="grid gap-6 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Left: 2D Intake Defect Map */}
             <Panel className="p-5 space-y-4">
               <div className="flex items-center justify-between">

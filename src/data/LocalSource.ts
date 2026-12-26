@@ -12,6 +12,7 @@ import {
   calculateLineItem,
   calculateQuote,
 } from '../domain/price.ts';
+import { canClientChange, isStudioSlot } from '../domain/clientChanges.ts';
 import {
   WORK_NOTE_MAX,
   canProposeWork,
@@ -186,8 +187,12 @@ export class LocalSource implements DataSource {
           parsed.schemaVersion === SCHEMA_VERSION &&
           isValidSnapshot(parsed.snapshot)
         ) {
-          // Sessions saved before work requests existed keep their data
+          // Sessions saved by earlier versions keep their data
           parsed.snapshot.workRequests ??= [];
+          for (const booking of parsed.snapshot.bookings) {
+            booking.rescheduledFrom ??= null;
+            booking.cancelledByClient ??= false;
+          }
           return parsed.snapshot;
         }
       } catch {
@@ -344,6 +349,8 @@ export class LocalSource implements DataSource {
       notes: (input.notes ?? '').trim(),
       createdAt: nowIso,
       deliveredAt: null,
+      rescheduledFrom: null,
+      cancelledByClient: false,
     };
 
     snapshot.bookings.push(booking);
@@ -362,6 +369,74 @@ export class LocalSource implements DataSource {
 
     this.writeSnapshot(snapshot, true);
     return structuredClone(booking);
+  }
+
+  private findChangeableBooking(snapshot: DataSnapshot, bookingId: string) {
+    const booking = snapshot.bookings.find((b) => b.id === bookingId);
+    if (!booking) {
+      throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
+    }
+    if (!canClientChange(booking, this.now())) {
+      throw new DataSourceError(
+        'validation',
+        'This booking can no longer be changed online. Please contact the workshop.',
+      );
+    }
+    return booking;
+  }
+
+  async rescheduleBooking(
+    bookingId: string,
+    startsAt: string,
+  ): Promise<Booking> {
+    const snapshot = this.readSnapshot();
+    const booking = this.findChangeableBooking(snapshot, bookingId);
+    const startMs = Date.parse(startsAt);
+    if (
+      Number.isNaN(startMs) ||
+      startMs <= Date.parse(this.now()) ||
+      startMs === Date.parse(booking.startsAt) ||
+      !isStudioSlot(startsAt, this.catalog.studioHours)
+    ) {
+      throw new DataSourceError(
+        'validation',
+        'Please choose another studio slot in the future.',
+      );
+    }
+
+    const nextStart = new Date(startMs).toISOString();
+    const minutes = snapshot.bookingItems
+      .filter((i) => i.bookingId === bookingId)
+      .reduce((sum, i) => sum + i.minutes, 0);
+    const nextEnd = computeEndsAt(nextStart, minutes, this.catalog.studioHours);
+    if (
+      !isWatchmakerAvailable(
+        snapshot.bookings,
+        booking.watchmakerId,
+        nextStart,
+        nextEnd,
+        bookingId,
+      )
+    ) {
+      throw new DataSourceError(
+        'slot_taken',
+        'That time slot is no longer available. Please choose another slot.',
+      );
+    }
+
+    booking.rescheduledFrom = booking.startsAt;
+    booking.startsAt = nextStart;
+    booking.endsAt = nextEnd;
+    snapshot.session.revision += 1;
+    this.writeSnapshot(snapshot, true);
+    return structuredClone(booking);
+  }
+
+  async cancelBooking(bookingId: string): Promise<Booking> {
+    const snapshot = this.readSnapshot();
+    this.findChangeableBooking(snapshot, bookingId).cancelledByClient = true;
+    this.writeSnapshot(snapshot, false);
+    return this.setStatus(bookingId, 'cancelled');
   }
 
   async setStatus(bookingId: string, status: OrderStatus): Promise<Booking> {

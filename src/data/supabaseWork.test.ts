@@ -16,7 +16,7 @@ const read = (file: string) =>
   fs.readFileSync(path.join(SUPABASE_DIR, file), 'utf8').replaceAll('\r\n', '\n');
 const migrations = fs.readdirSync(path.join(SUPABASE_DIR, 'migrations')).sort();
 
-describe('Supabase additional work (PGlite)', () => {
+describe('Supabase additional work and client changes (PGlite)', () => {
   let db: PGlite;
   let demoId: string;
 
@@ -128,6 +128,45 @@ describe('Supabase additional work (PGlite)', () => {
       .toEqual({ subtotal: 95, status: 'pending', items: 1 });
     await one(OWNER, 'SELECT * FROM public.set_status($1, $2)', [order.id, 'cancelled']);
     expect(await one(OWNER, 'SELECT status FROM public.work_requests WHERE id = $1', [request.id])).toEqual({ status: 'withdrawn' });
+  });
+
+  it('lets the client move or cancel a received booking only', async () => {
+    const book = (startsAt: string) => one<Row>(OWNER, 'SELECT * FROM public.create_booking($1, $2::jsonb)', [
+      demoId,
+      JSON.stringify({
+        watch_class: 'dress', watchmaker_id: 'kenji', starts_at: startsAt,
+        client_name: 'Test Client', client_phone: '+1 (212) 555-0103',
+        watch_brand: 'Cartier', watch_model: 'Tank',
+        items: [{ service_id: 'overhaul', zone_id: 'movement' }],
+      }),
+    ]);
+    const move = (id: string, to: string | null, user = OWNER) =>
+      one<Row & { rescheduled_from: Date; starts_at: Date }>(user, 'SELECT * FROM public.reschedule_booking($1, $2)', [id, to]);
+    const cancel = (id: string, user = OWNER) =>
+      one<Row>(user, 'SELECT * FROM public.cancel_booking($1)', [id]);
+
+    const order = await book('2027-03-01T10:00:00Z');
+    await book('2027-03-03T10:00:00Z');
+    // 240 min from 17:00: two hours today, two tomorrow. It may overlap its own old time.
+    const moved = await move(order.id, '2027-03-01T17:00:00Z');
+    expect(moved.ends_at.toISOString()).toBe('2027-03-02T12:00:00.000Z');
+    expect(moved.rescheduled_from.toISOString()).toBe('2027-03-01T10:00:00.000Z');
+    expect(moved.total).toBe(order.total);
+
+    await expect(move(order.id, '2027-03-03T12:00:00Z')).rejects.toThrow(/slot_taken/);
+    for (const bad of ['2020-01-01T10:00:00Z', '2027-03-05T18:00:00Z', '2027-03-05T09:00:00Z', '2027-03-05T10:30:00Z', '2027-03-01T17:00:00Z', null]) {
+      await expect(move(order.id, bad)).rejects.toThrow(/validation/);
+    }
+    await expect(move(order.id, '2027-03-05T10:00:00Z', STRANGER)).rejects.toThrow(/not_found/);
+    await expect(cancel(order.id, STRANGER)).rejects.toThrow(/not_found/);
+
+    expect(await cancel(order.id)).toMatchObject({ status: 'cancelled', cancelled_by_client: true });
+    await expect(cancel(order.id)).rejects.toThrow(/validation/);
+    await book('2027-03-01T17:00:00Z');
+
+    const onBench = await benchOrder('kenji', '2027-03-08T10:00:00Z');
+    await expect(move(onBench.id, '2027-03-09T10:00:00Z')).rejects.toThrow(/validation/);
+    await expect(cancel(onBench.id)).rejects.toThrow(/validation/);
   });
 
   it('isolates sessions, forbids direct writes and anonymous calls', async () => {

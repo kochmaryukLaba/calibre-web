@@ -20,6 +20,8 @@ function makeBooking(overrides: Partial<Booking>): Booking {
     notes: '',
     createdAt: '2026-12-25T10:00:00.000Z',
     deliveredAt: null,
+    rescheduledFrom: null,
+    cancelledByClient: false,
     ...overrides,
   };
 }

@@ -441,6 +441,8 @@ export function createDemoSnapshot(
       notes: spec.notes,
       createdAt,
       deliveredAt,
+      rescheduledFrom: null,
+      cancelledByClient: false,
     });
 
     quote.items.forEach((item, index) => {

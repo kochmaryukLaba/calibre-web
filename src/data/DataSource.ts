@@ -40,6 +40,9 @@ export interface DataSource {
   getSnapshot(): Promise<DataSnapshot>;
   getSlots(params: GetSlotsRequest): Promise<TimeSlot[]>;
   createBooking(input: CreateBookingInput): Promise<Booking>;
+  /** Client: only while the order is received and its start is still ahead. */
+  rescheduleBooking(bookingId: string, startsAt: string): Promise<Booking>;
+  cancelBooking(bookingId: string): Promise<Booking>;
   setStatus(bookingId: string, status: OrderStatus): Promise<Booking>;
   updateOrder(bookingId: string, input: UpdateOrderInput): Promise<Booking>;
   saveIntakeMarks(bookingId: string, marks: IntakeMarkInput[]): Promise<void>;

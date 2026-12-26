@@ -328,6 +328,16 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                 {formatUtcDateTime(order.startsAt)} →{' '}
                 {formatUtcDateTime(order.endsAt)}
               </div>
+              {order.cancelledByClient ? (
+                <div className="text-status-cancelled">Cancelled by client</div>
+              ) : (
+                order.rescheduledFrom && (
+                  <div className="text-brass">
+                    Moved by client from{' '}
+                    {formatUtcDateTime(order.rescheduledFrom)}
+                  </div>
+                )
+              )}
             </div>
           </div>
 

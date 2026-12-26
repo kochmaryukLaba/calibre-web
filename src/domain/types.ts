@@ -199,6 +199,9 @@ export interface Booking {
   notes: string;
   createdAt: string;
   deliveredAt: string | null;
+  /** Previous start when the client moved the booking */
+  rescheduledFrom: string | null;
+  cancelledByClient: boolean;
 }
 
 export interface DataSnapshot {
