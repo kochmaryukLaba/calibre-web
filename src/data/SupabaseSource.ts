@@ -285,6 +285,10 @@ export class SupabaseSource implements DataSource {
           this.emit();
         },
       )
+      .on('system', {}, (message: { status?: string }) => {
+        // Changes made while the channel was connecting or asleep are not replayed
+        if (message.status === 'ok') this.emit();
+      })
       .subscribe();
   }
 

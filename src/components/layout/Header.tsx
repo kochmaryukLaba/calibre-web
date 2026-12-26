@@ -305,7 +305,7 @@ export function Header() {
       <ConfirmDialog
         open={confirmResetOpen}
         title="Reset demo session?"
-        description="This will restore the initial sample orders, clients, and timegrapher readings in this browser session. Any custom bookings you created will be cleared."
+        description="This will restore the initial sample orders, clients, and timegrapher readings in this session. Any custom bookings you created will be cleared."
         confirmLabel="Reset demo"
         onConfirm={handleConfirmReset}
         onCancel={() => setConfirmResetOpen(false)}

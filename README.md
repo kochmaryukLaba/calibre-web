@@ -4,7 +4,7 @@ A watch service studio in the browser: clients take a mechanical watch apart in 
 
 **[Open the live demo](https://kochmaryuklaba.github.io/calibre-web/)**
 
-> Demo project. The studio, its clients and all orders are fictional. The live demo keeps its data in your browser; `Demo → Reset demo` restores it.
+> Demo project. The studio, its clients and all orders are fictional. Every visitor gets a separate demo session that lasts 24 hours; `Demo → Reset demo` restores it.
 
 ![Home page with an interactive 3D chronograph](docs/home.jpg)
 
@@ -35,12 +35,13 @@ A watch service studio in the browser: clients take a mechanical watch apart in 
 - HTTP API with keys, limits, safe retries and an OpenAPI description
 - Signed webhooks with a queue and retries
 
-`npm run api` starts the whole backend on your computer, no account needed. How it is built: [docs/backend.md](docs/backend.md). The live demo does not use it: its data stays in your browser.
+`npm run api` starts the whole backend on your computer, no account needed. How it is built: [docs/backend.md](docs/backend.md). The live demo runs on the same database in Supabase. The HTTP API and webhooks are not deployed there.
 
 ## How it works
 
 - **One rule set, two data sources.** The interface talks to a `DataSource`. `LocalSource` keeps everything in the browser and syncs open tabs; `SupabaseSource` uses Postgres. If the cloud does not answer within 4 seconds, the site starts on local data.
 - **The client never sets the price.** In cloud mode price, duration and completion time are computed by SQL functions, and row level security separates demo sessions.
+- **One session, several devices.** `Demo → Copy link` opens the same orders on a phone, and changes appear on both.
 - **Money is whole US dollars and time is UTC**, so results do not depend on the visitor's computer.
 - **3D renders only when something moves**, and `prefers-reduced-motion` is respected.
 

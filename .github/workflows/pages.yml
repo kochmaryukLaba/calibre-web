@@ -30,10 +30,12 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      # Without Supabase variables the site runs on local demo data
+      # Public values: row level security protects the data. Without them the site runs on local demo data
       - run: npm run build
         env:
           BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          VITE_SUPABASE_URL: https://xxxvycdcitntvofqhgeg.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_a8ZStxtx3oB2Fyio3m03bw_Lww8pYIk
       - run: node scripts/static-routes.mjs
       - uses: actions/upload-pages-artifact@v5
         with:

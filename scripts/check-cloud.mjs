@@ -126,6 +126,65 @@ async function main() {
   }
   console.log('PASS: btree_gist exclusion prevents double-booking');
 
+  // 4. Eight requests for one free slot at the same moment
+  const rushStart = new Date(futureStart.getTime() + 7 * 86_400_000);
+  const rush = await Promise.all(
+    Array.from({ length: 8 }, (_, i) =>
+      clientA.rpc('create_booking', {
+        p_demo_id: demoA.id,
+        p_payload: {
+          watch_class: 'dress',
+          watchmaker_id: 'claire',
+          starts_at: rushStart.toISOString(),
+          handoff_mode: 'studio',
+          client_name: `Parallel Check ${i + 1}`,
+          client_phone: `+1 (415) 555-011${i}`,
+          watch_brand: 'Delaurine',
+          watch_model: 'Slim',
+          items: [{ service_id: 'regulation', zone_id: 'movement' }],
+        },
+      }),
+    ),
+  );
+  const won = rush.filter((r) => !r.error).length;
+  const taken = rush.filter((r) => r.error?.message.includes('slot_taken')).length;
+  if (won !== 1 || taken !== 7) {
+    throw new Error(
+      `Parallel bookings: ${won} accepted, ${taken} refused; ${rush.map((r) => r.error?.message ?? 'ok').join(' | ')}`,
+    );
+  }
+  console.log('PASS: One of eight parallel bookings wins the slot');
+
+  // 5. A second device joins by code and hears about changes
+  const { error: joinErr } = await clientB.rpc('join_demo', {
+    p_pair_code: demoA.pair_code,
+  });
+  if (joinErr) throw joinErr;
+  let changedAt = 0;
+  const heard = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('No realtime update in 15 s')), 15_000);
+    clientB
+      .channel('check')
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'demos', filter: `id=eq.${demoA.id}` },
+        () => {
+          clearTimeout(timer);
+          resolve(Date.now() - changedAt);
+        },
+      )
+      .on('system', {}, (message) => {
+        if (message.status !== 'ok' || changedAt) return;
+        changedAt = Date.now();
+        void clientA
+          .rpc('set_status', { p_booking_id: created.id, p_status: 'diagnostics' })
+          .then(({ error }) => error && reject(error));
+      })
+      .subscribe();
+  });
+  console.log(`PASS: Second device notified in ${await heard} ms`);
+  await clientB.removeAllChannels();
+
   console.log('All cloud checks passed!');
 }
 
