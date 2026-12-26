@@ -383,7 +383,22 @@ export function WorkshopOrdersPage() {
     ? orders.find((o) => o.id === activeDragId) ?? null
     : null;
 
-  const mobileOrders = filteredOrders.filter((o) => o.status === mobileStatus);
+  const filtering =
+    query.trim() !== '' || classFilter !== 'all' || watchmakerFilter !== 'all';
+  const nothingFound = filtering && filteredOrders.length === 0;
+  // While filtering, a phone shows the first stage that has a match
+  const shownStatus =
+    filtering && !filteredOrders.some((o) => o.status === mobileStatus)
+      ? (columnsToShow.find((st) => filteredOrders.some((o) => o.status === st)) ??
+        mobileStatus)
+      : mobileStatus;
+  const mobileOrders = filteredOrders.filter((o) => o.status === shownStatus);
+
+  const clearFilters = () => {
+    setQuery('');
+    setClassFilter('all');
+    setWatchmakerFilter('all');
+  };
 
   return (
     <div className="space-y-5">
@@ -507,8 +522,17 @@ export function WorkshopOrdersPage() {
         </div>
       )}
 
+      {nothingFound && (
+        <Panel className="space-y-3 p-8 text-center text-sm text-muted">
+          <p role="status">No orders match these filters.</p>
+          <Button size="sm" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        </Panel>
+      )}
+
       {/* Mobile (< lg): Column Tab Switcher */}
-      <div className="lg:hidden space-y-3">
+      <div className={nothingFound ? 'hidden' : 'space-y-3 lg:hidden'}>
         <div
           role="tablist"
           aria-label="Order status columns"
@@ -518,15 +542,16 @@ export function WorkshopOrdersPage() {
             const count = filteredOrders.filter(
               (o) => o.status === status,
             ).length;
-            const active = mobileStatus === status;
+            const active = shownStatus === status;
             return (
               <button
                 key={status}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                disabled={filtering && count === 0}
                 onClick={() => setMobileStatus(status)}
-                className={`inline-flex shrink-0 items-center gap-1.5 rounded-[6px] border px-3 py-3 text-xs font-medium transition-colors cursor-pointer ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-[6px] border px-3 py-3 text-xs font-medium transition-colors cursor-pointer disabled:cursor-default disabled:opacity-40 ${
                   active
                     ? 'border-brass bg-brass text-bg'
                     : 'border-line bg-surface text-muted'
@@ -544,7 +569,7 @@ export function WorkshopOrdersPage() {
         <div className="space-y-2.5">
           {mobileOrders.length === 0 ? (
             <Panel className="p-8 text-center text-xs text-muted">
-              No orders in {ORDER_STATUS_LABELS[mobileStatus]}.
+              No orders in {ORDER_STATUS_LABELS[shownStatus]}.
             </Panel>
           ) : (
             mobileOrders.map((order) => (
@@ -560,7 +585,7 @@ export function WorkshopOrdersPage() {
       </div>
 
       {/* Desktop (>= lg): Drag-and-Drop Kanban Board */}
-      <div className="hidden lg:block">
+      <div className={nothingFound ? 'hidden' : 'hidden lg:block'}>
         <DndContext
           sensors={sensors}
           onDragStart={handleDragStart}
