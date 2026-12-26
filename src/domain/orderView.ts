@@ -66,6 +66,7 @@ export function buildOrderViews(
         brand: 'Unknown',
         model: 'Mechanical',
         reference: '',
+        serial: '',
         watchClass: 'dress' as const,
       };
       const watchmaker =

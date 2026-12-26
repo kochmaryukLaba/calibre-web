@@ -17,6 +17,7 @@ import {
   type OrderView,
 } from '../../domain/types.ts';
 import { WatchSchematic2D } from '../watch/WatchSchematic2D.tsx';
+import { WatchSerialSection } from './WatchSerialSection.tsx';
 import { WorkRequestsSection } from './WorkRequestsSection.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 import { Button } from '../ui/Button.tsx';
@@ -365,6 +366,8 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
               </div>
             </div>
           </div>
+
+          <WatchSerialSection key={`serial-${order.id}`} order={order} />
 
           {/* Line items */}
           <div className="space-y-2">

@@ -55,6 +55,8 @@ export interface DataSource {
   /** Owner: approving adds the work to the order and moves its completion time. */
   decideWork(requestId: string, decision: WorkDecision): Promise<Booking>;
   withdrawWork(requestId: string): Promise<void>;
+  /** Workshop: record the serial number of the watch in this order. Empty clears it. */
+  setWatchSerial(bookingId: string, serial: string): Promise<void>;
   resetDemo(): Promise<DataSnapshot>;
   subscribe(listener: () => void): () => void;
 }

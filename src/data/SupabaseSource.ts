@@ -269,7 +269,7 @@ export class SupabaseSource implements DataSource {
         .eq('demo_id', this.demoId),
       this.client
         .from('watches')
-        .select('id, client_id, brand, model, reference, watch_class')
+        .select('id, client_id, brand, model, reference, serial, watch_class')
         .eq('demo_id', this.demoId),
       this.client
         .from('bookings')
@@ -337,6 +337,7 @@ export class SupabaseSource implements DataSource {
       brand: w.brand as string,
       model: w.model as string,
       reference: w.reference as string,
+      serial: w.serial as string,
       watchClass: w.watch_class as WatchClassId,
     }));
 
@@ -415,6 +416,7 @@ export class SupabaseSource implements DataSource {
           watch_brand: input.watchBrand,
           watch_model: input.watchModel,
           watch_reference: input.watchReference,
+          watch_serial: input.watchSerial ?? '',
           notes: input.notes ?? '',
           items: input.items.map((item) => ({
             service_id: item.serviceId,
@@ -572,6 +574,15 @@ export class SupabaseSource implements DataSource {
       p_request_id: requestId,
     });
     if (error) throw mapWorkError(error);
+    this.emit();
+  }
+
+  async setWatchSerial(bookingId: string, serial: string): Promise<void> {
+    const { error } = await this.client.rpc('set_watch_serial', {
+      p_booking_id: bookingId,
+      p_serial: serial,
+    });
+    if (error) throw mapRpcError(error);
     this.emit();
   }
 

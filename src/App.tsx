@@ -37,6 +37,11 @@ const TrackOrderPage = lazy(() =>
     default: m.TrackOrderPage,
   })),
 );
+const WatchHistoryPage = lazy(() =>
+  import('./pages/WatchHistoryPage.tsx').then((m) => ({
+    default: m.WatchHistoryPage,
+  })),
+);
 const ChronometerPassportPage = lazy(() =>
   import('./pages/ChronometerPassportPage.tsx').then((m) => ({
     default: m.ChronometerPassportPage,
@@ -61,6 +66,7 @@ export function App() {
               <Route path="/" element={<HomePage />} />
               <Route path="/services" element={<ServicesCatalogPage />} />
               <Route path="/track" element={<TrackOrderPage />} />
+              <Route path="/history" element={<WatchHistoryPage />} />
               <Route
                 path="/passport/:id"
                 element={<ChronometerPassportPage />}

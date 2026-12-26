@@ -46,6 +46,7 @@ interface SeedSpec {
   brand: string;
   model: string;
   reference: string;
+  serial?: string;
   watchClass: WatchClassId;
   watchmakerId: string;
   handoffMode: HandoffMode;
@@ -81,6 +82,7 @@ const SEED_SPECS: readonly SeedSpec[] = [
     brand: 'Omega',
     model: 'Speedmaster Professional',
     reference: '310.30.42.50.01.001',
+    serial: 'DX-7741 2905',
     watchClass: 'chronograph',
     watchmakerId: 'henrik',
     handoffMode: 'studio',
@@ -117,6 +119,7 @@ const SEED_SPECS: readonly SeedSpec[] = [
     brand: 'Jaeger-LeCoultre',
     model: 'Master Ultra Thin',
     reference: 'Q1368430',
+    serial: 'DX-3108 6642',
     watchClass: 'dress',
     watchmakerId: 'claire',
     handoffMode: 'courier',
@@ -144,6 +147,7 @@ const SEED_SPECS: readonly SeedSpec[] = [
     brand: 'Tudor',
     model: 'Black Bay 58',
     reference: 'M79030N-0001',
+    serial: 'DX-5526 0917',
     watchClass: 'diver',
     watchmakerId: 'kenji',
     handoffMode: 'studio',
@@ -194,6 +198,7 @@ const SEED_SPECS: readonly SeedSpec[] = [
     brand: 'Rolex',
     model: 'Submariner Date',
     reference: '126610LN',
+    serial: 'DX-6647 1130',
     watchClass: 'diver',
     watchmakerId: 'kenji',
     handoffMode: 'studio',
@@ -272,6 +277,7 @@ const SEED_SPECS: readonly SeedSpec[] = [
     brand: 'Blancpain',
     model: 'Fifty Fathoms Automatique',
     reference: '5015-1130-52A',
+    serial: 'DX-2093 4418',
     watchClass: 'diver',
     watchmakerId: 'henrik',
     handoffMode: 'studio',
@@ -299,6 +305,7 @@ const SEED_SPECS: readonly SeedSpec[] = [
     brand: 'IWC',
     model: 'Portugieser Chronograph',
     reference: 'IW371605',
+    serial: 'DX-8815 0263',
     watchClass: 'chronograph',
     watchmakerId: 'marco',
     handoffMode: 'courier',
@@ -340,6 +347,67 @@ const SEED_SPECS: readonly SeedSpec[] = [
     ],
   },
 
+  // Earlier visits of the CS-1035 watch (feed its service history, outside the KPI window)
+  {
+    id: 'bk-0412',
+    number: 'CS-0412',
+    clientId: 'cl-1',
+    clientName: 'Arthur Pendelton',
+    clientPhone: '+1 (415) 555-0142',
+    watchId: 'wt-1',
+    brand: 'Omega',
+    model: 'Speedmaster Professional',
+    reference: '310.30.42.50.01.001',
+    serial: 'DX-7741 2905',
+    watchClass: 'chronograph',
+    watchmakerId: 'henrik',
+    handoffMode: 'studio',
+    dayOffset: -1840,
+    startHourUtc: 10,
+    status: 'delivered',
+    deliveredDayOffset: -1836,
+    discountPct: 0,
+    notes: 'First full service. Mainspring and gaskets replaced.',
+    items: [
+      { serviceId: 'overhaul', zoneId: 'movement' },
+      { serviceId: 'pressure_test', zoneId: null },
+      { serviceId: 'ultrasonic', zoneId: null },
+    ],
+    timing: [
+      { stage: 'before', rateSpd: -24.6, amplitudeDeg: 218, beatErrorMs: 2.1, waterAtm: 3 },
+      { stage: 'after', rateSpd: 1.4, amplitudeDeg: 302, beatErrorMs: 0.1, waterAtm: 10 },
+    ],
+  },
+  {
+    id: 'bk-0768',
+    number: 'CS-0768',
+    clientId: 'cl-1',
+    clientName: 'Arthur Pendelton',
+    clientPhone: '+1 (415) 555-0142',
+    watchId: 'wt-1',
+    brand: 'Omega',
+    model: 'Speedmaster Professional',
+    reference: '310.30.42.50.01.001',
+    serial: 'DX-7741 2905',
+    watchClass: 'chronograph',
+    watchmakerId: 'henrik',
+    handoffMode: 'studio',
+    dayOffset: -760,
+    startHourUtc: 10,
+    status: 'delivered',
+    deliveredDayOffset: -759,
+    discountPct: 0,
+    notes: 'Magnetised by a phone case. Regulated in five positions.',
+    items: [
+      { serviceId: 'regulation', zoneId: 'movement' },
+      { serviceId: 'pressure_test', zoneId: null },
+    ],
+    timing: [
+      { stage: 'before', rateSpd: -9.8, amplitudeDeg: 264, beatErrorMs: 0.9, waterAtm: 8 },
+      { stage: 'after', rateSpd: 0.8, amplitudeDeg: 291, beatErrorMs: 0.2, waterAtm: 10 },
+    ],
+  },
+
   // Cancelled order (hidden behind filter toggle in Workshop)
   {
     id: 'bk-1034',
@@ -351,6 +419,7 @@ const SEED_SPECS: readonly SeedSpec[] = [
     brand: 'Tudor',
     model: 'Black Bay 58',
     reference: 'M79030N-0001',
+    serial: 'DX-5526 0917',
     watchClass: 'diver',
     watchmakerId: 'marco',
     handoffMode: 'studio',
@@ -398,6 +467,7 @@ export function createDemoSnapshot(
         brand: spec.brand,
         model: spec.model,
         reference: spec.reference,
+        serial: spec.serial ?? '',
         watchClass: spec.watchClass,
       });
     }

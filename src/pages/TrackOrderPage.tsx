@@ -144,6 +144,12 @@ export function TrackOrderPage() {
             real-time bench progress, 2D intake defect pins, and Witschi
             timegrapher readings synced directly from the workshop.
           </p>
+          <Link
+            to="/history"
+            className="mt-2 inline-block text-sm text-brass underline underline-offset-4"
+          >
+            Look up a watch by serial number
+          </Link>
         </div>
 
         <form
@@ -248,6 +254,19 @@ export function TrackOrderPage() {
                   {matchedClass?.caseMm ?? 40}
                   mm) · Owner: {matchedOrder.client.name}
                 </p>
+                {matchedOrder.watch.serial && (
+                  <p className="mt-1.5 text-xs">
+                    <span className="font-mono text-muted">
+                      Serial {matchedOrder.watch.serial}
+                    </span>{' '}
+                    <Link
+                      to={`/history?serial=${encodeURIComponent(matchedOrder.watch.serial)}`}
+                      className="ml-1 text-brass underline underline-offset-4"
+                    >
+                      Service history
+                    </Link>
+                  </p>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">

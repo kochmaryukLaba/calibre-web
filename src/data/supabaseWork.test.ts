@@ -169,6 +169,39 @@ describe('Supabase additional work and client changes (PGlite)', () => {
     await expect(cancel(onBench.id)).rejects.toThrow(/validation/);
   });
 
+  it('stores serial numbers and seeds an earlier history', async () => {
+    const payload = (serial?: string) => JSON.stringify({
+      watch_class: 'dress', watchmaker_id: 'claire', starts_at: '2027-04-01T10:00:00Z',
+      client_name: 'Test Client', client_phone: '+1 (212) 555-0103',
+      watch_brand: 'Cartier', watch_model: 'Tank', watch_serial: serial,
+      items: [{ service_id: 'ultrasonic', zone_id: null }],
+    });
+    const create = (body: string) => one<Row>(OWNER, 'SELECT * FROM public.create_booking($1, $2::jsonb)', [demoId, body]);
+    const serialOf = (id: string) => one(OWNER,
+      'SELECT w.serial FROM public.watches w JOIN public.bookings b ON b.watch_id = w.id WHERE b.id = $1', [id]);
+    const save = (id: string, serial: string, user = OWNER) =>
+      one(user, 'SELECT public.set_watch_serial($1, $2)', [id, serial]);
+
+    await expect(create(payload('--1'))).rejects.toThrow(/validation/);
+    const order = await create(payload(' AB 12-3 '));
+    expect(await serialOf(order.id)).toEqual({ serial: 'AB 12-3' });
+    await save(order.id, '');
+    expect(await serialOf(order.id)).toEqual({ serial: '' });
+    await expect(save(order.id, 'x'.repeat(25))).rejects.toThrow(/validation/);
+    await expect(save(order.id, 'ABC', STRANGER)).rejects.toThrow(/not_found/);
+    await expect(one(OWNER, 'SELECT * FROM private.create_booking_base($1, $2::jsonb)', [demoId, payload()])).rejects.toThrow(/permission denied/);
+
+    const history = await as(OWNER, (tx) => tx.query(`SELECT b.number, b.subtotal, sum(i.price)::int AS items,
+      sum(i.minutes)::int AS minutes FROM public.bookings b JOIN public.watches w ON w.id = b.watch_id
+      JOIN public.booking_items i ON i.booking_id = b.id
+      WHERE w.demo_id = $1 AND w.serial = 'DX-7741 2905' GROUP BY b.id ORDER BY b.starts_at`, [demoId]));
+    expect(history.rows).toEqual([
+      { number: 'CS-0412', subtotal: 830, items: 830, minutes: 455 },
+      { number: 'CS-0768', subtotal: 255, items: 255, minutes: 135 },
+      { number: 'CS-1035', subtotal: 830, items: 830, minutes: 455 },
+    ]);
+  });
+
   it('isolates sessions, forbids direct writes and anonymous calls', async () => {
     const order = await benchOrder('claire', '2027-02-05T10:00:00Z');
     const request = await propose(order.id);

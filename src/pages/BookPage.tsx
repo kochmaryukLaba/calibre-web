@@ -19,6 +19,7 @@ import {
   calculatePackageQuote,
   calculateQuote,
 } from '../domain/price.ts';
+import { SERIAL_MAX_INPUT } from '../domain/watchHistory.ts';
 import { formatUtcDateKey } from '../domain/schedule.ts';
 import {
   formatCurrency,
@@ -172,6 +173,7 @@ export function BookPage() {
   const [clientPhone, setClientPhone] = useState('+1 (415) 555-0190');
   const [watchBrand, setWatchBrand] = useState(WATCH_PRESETS[initialClass].brand);
   const [watchModel, setWatchModel] = useState(WATCH_PRESETS[initialClass].model);
+  const [watchSerial, setWatchSerial] = useState('');
   const [watchReference, setWatchReference] = useState(
     WATCH_PRESETS[initialClass].reference,
   );
@@ -349,6 +351,7 @@ export function BookPage() {
         watchBrand,
         watchModel,
         watchReference,
+        watchSerial,
         notes,
       });
       navigate(`/book/confirmed/${created.id}`);
@@ -890,7 +893,7 @@ export function BookPage() {
                   </label>
                   <label className="block space-y-1.5">
                     <span className="text-xs text-muted">
-                      Reference / Serial (optional)
+                      Reference (optional)
                     </span>
                     <input
                       type="text"
@@ -903,6 +906,21 @@ export function BookPage() {
                     />
                   </label>
                 </div>
+
+                <label className="block space-y-1.5">
+                  <span className="text-xs text-muted">
+                    Serial number (optional). Adds this visit to the
+                    watch&rsquo;s service history.
+                  </span>
+                  <input
+                    type="text"
+                    value={watchSerial}
+                    maxLength={SERIAL_MAX_INPUT}
+                    autoComplete="off"
+                    onChange={(e) => setWatchSerial(e.target.value)}
+                    className="w-full rounded-[6px] border border-line bg-raised px-3 py-2 font-mono text-sm text-text"
+                  />
+                </label>
 
                 <label className="block space-y-1.5">
                   <span className="text-xs text-muted">

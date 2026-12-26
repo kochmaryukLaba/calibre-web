@@ -12,6 +12,7 @@ import {
   calculateLineItem,
   calculateQuote,
 } from '../domain/price.ts';
+import { isValidSerial } from '../domain/watchHistory.ts';
 import { canClientChange, isStudioSlot } from '../domain/clientChanges.ts';
 import {
   WORK_NOTE_MAX,
@@ -98,6 +99,16 @@ function isValidSnapshot(value: unknown): value is DataSnapshot {
     Array.isArray(s.intakeMarks) &&
     Array.isArray(s.timingReadings)
   );
+}
+
+function validateSerial(serial: string): string {
+  if (!isValidSerial(serial)) {
+    throw new DataSourceError(
+      'validation',
+      'A serial number has 3 to 24 letters or digits.',
+    );
+  }
+  return serial.trim();
 }
 
 function validatePhone(phone: string): void {
@@ -189,6 +200,7 @@ export class LocalSource implements DataSource {
         ) {
           // Sessions saved by earlier versions keep their data
           parsed.snapshot.workRequests ??= [];
+          for (const watch of parsed.snapshot.watches) watch.serial ??= '';
           for (const booking of parsed.snapshot.bookings) {
             booking.rescheduledFrom ??= null;
             booking.cancelledByClient ??= false;
@@ -249,6 +261,7 @@ export class LocalSource implements DataSource {
     const watchBrand = input.watchBrand.trim();
     const watchModel = input.watchModel.trim();
     const watchReference = input.watchReference.trim();
+    const watchSerial = validateSerial(input.watchSerial ?? '');
 
     if (!clientName) {
       throw new DataSourceError('validation', 'Client name is required.');
@@ -325,6 +338,7 @@ export class LocalSource implements DataSource {
       brand: watchBrand,
       model: watchModel,
       reference: watchReference,
+      serial: watchSerial,
       watchClass: input.watchClass,
     };
     snapshot.watches.push(watch);
@@ -786,6 +800,18 @@ export class LocalSource implements DataSource {
     const { request } = this.findPendingWork(snapshot, requestId);
     request.status = 'withdrawn';
     request.decidedAt = this.now();
+    snapshot.session.revision += 1;
+    this.writeSnapshot(snapshot, true);
+  }
+
+  async setWatchSerial(bookingId: string, serial: string): Promise<void> {
+    const snapshot = this.readSnapshot();
+    const booking = snapshot.bookings.find((b) => b.id === bookingId);
+    const watch = snapshot.watches.find((w) => w.id === booking?.watchId);
+    if (!watch) {
+      throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
+    }
+    watch.serial = validateSerial(serial);
     snapshot.session.revision += 1;
     this.writeSnapshot(snapshot, true);
   }

@@ -299,8 +299,13 @@ export function WorkshopOrdersPage() {
 
   const filteredOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
+    const boardSince = new Date().getTime() - 30 * 86_400_000;
     return orders.filter((o) => {
       if (!showCancelled && o.status === 'cancelled') return false;
+      // Older deliveries leave the board unless searched for; they stay in Clients and in the watch history
+      if (!q && o.deliveredAt && Date.parse(o.deliveredAt) < boardSince) {
+        return false;
+      }
       if (watchmakerFilter !== 'all' && o.watchmakerId !== watchmakerFilter) {
         return false;
       }
@@ -313,7 +318,8 @@ export function WorkshopOrdersPage() {
         o.client.name.toLowerCase().includes(q) ||
         o.watch.brand.toLowerCase().includes(q) ||
         o.watch.model.toLowerCase().includes(q) ||
-        o.watch.reference.toLowerCase().includes(q)
+        o.watch.reference.toLowerCase().includes(q) ||
+        o.watch.serial.toLowerCase().includes(q)
       );
     });
   }, [orders, showCancelled, watchmakerFilter, classFilter, query]);

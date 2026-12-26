@@ -123,6 +123,8 @@ export interface Watch {
   brand: string;
   model: string;
   reference: string;
+  /** Empty when not recorded */
+  serial: string;
   watchClass: WatchClassId;
 }
 
@@ -246,6 +248,7 @@ export interface CreateBookingInput {
   watchBrand: string;
   watchModel: string;
   watchReference: string;
+  watchSerial?: string;
   notes?: string;
 }
 
