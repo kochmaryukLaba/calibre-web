@@ -10,7 +10,7 @@ import {
 import { Download } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import { buildOrdersCsv, triggerCsvDownload } from '../domain/csvExport.ts';
-import { formatCurrency, formatPercent } from '../domain/format.ts';
+import { formatCurrency, formatPercent, formatUtcDate } from '../domain/format.ts';
 import { Panel } from '../components/ui/Panel.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { RollingMoney } from '../components/ui/RollingMoney.tsx';
@@ -57,7 +57,7 @@ export function WorkshopOverviewPage() {
 
   const chartData = kpi.dailyRevenue30d.map((pt) => ({
     ...pt,
-    shortDate: pt.date.slice(5), // MM-DD
+    shortDate: formatUtcDate(`${pt.date}T12:00:00.000Z`).replace(/,.*/, ''), // Dec 6
   }));
 
   return (

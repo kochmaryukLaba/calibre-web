@@ -100,7 +100,7 @@ function BlockButton({
       <span className="font-mono text-[11px] text-text tabular-nums">
         {blockHours(block)}
       </span>
-      <span className="truncate text-xs font-medium text-text">{watch}</span>
+      <span className="line-clamp-2 text-xs font-medium text-text">{watch}</span>
       <span className="truncate font-mono text-[11px] text-muted">
         {order.number}
       </span>

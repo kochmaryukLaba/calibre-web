@@ -141,7 +141,7 @@ export function ServicesCatalogPage() {
         <div
           role="group"
           aria-label="Watch type"
-          className="inline-flex flex-wrap rounded-[8px] border border-line bg-surface p-1 gap-1 self-start"
+          className="grid grid-cols-3 rounded-[8px] border border-line bg-surface p-1 gap-1 sm:inline-grid sm:self-start"
         >
           {catalog.watchClasses.map((wc) => {
             const active = wc.id === watchClass;
@@ -151,7 +151,7 @@ export function ServicesCatalogPage() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setWatchClass(wc.id)}
-                className={`rounded-[6px] px-3.5 py-2.5 lg:py-2 text-left transition-colors cursor-pointer ${
+                className={`rounded-[6px] px-2 sm:px-3.5 py-2.5 lg:py-2 text-left transition-colors cursor-pointer ${
                   active
                     ? 'bg-brass text-bg font-medium'
                     : 'text-muted hover:text-text'

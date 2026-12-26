@@ -1,9 +1,19 @@
-import { useEffect, useState } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { Link } from 'react-router';
 import { FileText, Radar, X, Save, Trash2 } from 'lucide-react';
 import { useData } from '../../data/DataContext.tsx';
 import { canTransitionStatus } from '../../domain/kpi.ts';
 import { calculateDiscountedTotal } from '../../domain/price.ts';
+import {
+  changedTimingReadings,
+  isRateWithinTarget,
+  type TimingDraft,
+} from '../../domain/timingDraft.ts';
 import {
   ORDER_STATUS_LABELS,
   formatCurrency,
@@ -40,13 +50,6 @@ const MARK_KIND_LABELS: Record<string, string> = {
   moisture: 'Dust / Moisture',
 };
 
-interface TimingDraft {
-  rateSpd: string;
-  amplitudeDeg: string;
-  beatErrorMs: string;
-  waterAtm: string;
-}
-
 function makeTimingDraft(
   order: OrderView | null,
   stage: 'before' | 'after',
@@ -60,9 +63,13 @@ function makeTimingDraft(
       waterAtm: String(found.waterAtm),
     };
   }
-  return stage === 'before'
-    ? { rateSpd: '-14.2', amplitudeDeg: '238', beatErrorMs: '1.5', waterAtm: '5' }
-    : { rateSpd: '0.6', amplitudeDeg: '296', beatErrorMs: '0.1', waterAtm: '10' };
+  // Not measured yet: leave the fields empty, a sample value would look like a result
+  return { rateSpd: '', amplitudeDeg: '', beatErrorMs: '', waterAtm: '' };
+}
+
+function rateColor(rate: string): string {
+  if (rate.trim() === '') return 'text-text';
+  return isRateWithinTarget(Number(rate)) ? 'text-status-ready' : 'text-status-cancelled';
 }
 
 interface OrderDrawerProps {
@@ -92,6 +99,8 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
   );
   const [timingSaving, setTimingSaving] = useState(false);
   const [timingMessage, setTimingMessage] = useState<string | null>(null);
+  const [timingError, setTimingError] = useState<string | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
 
   const [prevOrderId, setPrevOrderId] = useState<string | null>(null);
   if (order && order.id !== prevOrderId) {
@@ -102,6 +111,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
     setAfterDraft(makeTimingDraft(order, 'after'));
     setSaveMessage(null);
     setTimingMessage(null);
+    setTimingError(null);
     setErrorMessage(null);
   } else if (!order && prevOrderId !== null) {
     setPrevOrderId(null);
@@ -116,7 +126,42 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [order, onClose]);
 
+  // Keep the keyboard inside the open drawer and give focus back on close
+  const openId = order?.id;
+  useEffect(() => {
+    if (!openId) return;
+    const opener = document.activeElement;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    panelRef.current?.focus();
+    return () => {
+      document.body.style.overflow = overflow;
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [openId]);
+
   if (!order) return null;
+
+  const keepFocusInside = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Tab') return;
+    const stops = [
+      ...e.currentTarget.querySelectorAll<HTMLElement>(
+        'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)',
+      ),
+    ];
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    const at = document.activeElement;
+    if (e.shiftKey && (at === first || at === e.currentTarget)) {
+      e.preventDefault();
+      last?.focus();
+    } else if (!e.shiftKey && at === last) {
+      e.preventDefault();
+      first?.focus();
+    }
+  };
 
   const previewTotal = calculateDiscountedTotal(order.subtotal, discountPct);
   const isDirty = discountPct !== order.discountPct || notes !== order.notes;
@@ -193,30 +238,26 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
   };
 
   const handleSaveTiming = async () => {
-    setTimingSaving(true);
     setTimingMessage(null);
-    setErrorMessage(null);
+    setTimingError(null);
+    const { readings, incomplete } = changedTimingReadings(order.timingReadings, {
+      before: beforeDraft,
+      after: afterDraft,
+    });
+    if (incomplete) {
+      setTimingError(
+        `Fill in all four readings ${incomplete === 'before' ? 'before' : 'after'} service.`,
+      );
+      return;
+    }
+    if (readings.length === 0) return;
+    setTimingSaving(true);
     try {
-      await source.saveTimingReadings(order.id, [
-        {
-          stage: 'before',
-          rateSpd: Number(beforeDraft.rateSpd) || 0,
-          amplitudeDeg: Number(beforeDraft.amplitudeDeg) || 0,
-          beatErrorMs: Number(beforeDraft.beatErrorMs) || 0,
-          waterAtm: Number(beforeDraft.waterAtm) || 0,
-        },
-        {
-          stage: 'after',
-          rateSpd: Number(afterDraft.rateSpd) || 0,
-          amplitudeDeg: Number(afterDraft.amplitudeDeg) || 0,
-          beatErrorMs: Number(afterDraft.beatErrorMs) || 0,
-          waterAtm: Number(afterDraft.waterAtm) || 0,
-        },
-      ]);
+      await source.saveTimingReadings(order.id, readings);
       setTimingMessage('Timing saved');
       window.setTimeout(() => setTimingMessage(null), 1800);
     } catch (err) {
-      setErrorMessage(
+      setTimingError(
         err instanceof Error ? err.message : 'Unable to save timing readings.',
       );
     } finally {
@@ -233,7 +274,10 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
       onClick={onClose}
     >
       <div
-        className="flex h-full w-full max-w-xl flex-col border-l border-white/[0.08] bg-surface shadow-2xl"
+        ref={panelRef}
+        tabIndex={-1}
+        onKeyDown={keepFocusInside}
+        className="flex h-full w-full max-w-xl flex-col border-l border-white/[0.08] bg-surface shadow-2xl outline-none"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drawer Header */}
@@ -263,7 +307,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
               type="button"
               onClick={onClose}
               aria-label="Close order drawer"
-              className="rounded-[6px] p-1.5 text-muted hover:bg-raised hover:text-text cursor-pointer"
+              className="-mr-2 -mt-2 rounded-[6px] p-2.5 text-muted hover:bg-raised hover:text-text cursor-pointer"
             >
               <X className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -272,17 +316,17 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
           <div className="flex flex-wrap items-center gap-2">
             <Link
               to={`/passport/${order.id}`}
-              className="inline-flex items-center gap-1.5 rounded-[6px] border border-brass/45 bg-brass-soft/25 px-2.5 py-1 text-xs font-medium text-brass hover:bg-brass hover:text-bg transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-[6px] border border-brass/45 bg-brass-soft/25 px-2.5 py-2.5 lg:py-1 text-xs font-medium text-brass hover:bg-brass hover:text-bg transition-colors"
             >
               <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-              Chronometer Passport / PDF
+              Service passport
             </Link>
             <Link
               to={`/track?order=${order.number}`}
-              className="inline-flex items-center gap-1.5 rounded-[6px] border border-line bg-raised px-2.5 py-1 text-xs text-muted hover:border-brass/45 hover:text-text transition-colors"
+              className="inline-flex items-center gap-1.5 rounded-[6px] border border-line bg-raised px-2.5 py-2.5 lg:py-1 text-xs text-muted hover:border-brass/45 hover:text-text transition-colors"
             >
               <Radar className="h-3.5 w-3.5" aria-hidden="true" />
-              Client Tracker View
+              What the client sees
             </Link>
           </div>
         </div>
@@ -298,7 +342,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
           {/* Status control + Metadata */}
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted">
+              <span className="block text-xs font-medium uppercase tracking-wider text-muted">
                 Status
               </span>
               <select
@@ -321,9 +365,9 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
               </select>
             </label>
 
-            <div className="space-y-1 text-xs">
+            <div className="space-y-1.5 text-xs">
               <div className="font-medium uppercase tracking-wider text-muted">
-                Schedule &amp; Master
+                Watchmaker and time
               </div>
               <div className="text-sm text-text">{order.watchmaker.name}</div>
               <div className="font-mono text-muted tabular-nums">
@@ -355,7 +399,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
               </div>
             </div>
             <div>
-              <div className="text-muted">Handoff &amp; Class</div>
+              <div className="text-muted">Watch and drop-off</div>
               <div className="mt-0.5 text-sm text-text capitalize">
                 {order.watch.watchClass} ·{' '}
                 {order.handoffMode === 'studio'
@@ -363,7 +407,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                   : 'Insured courier'}
               </div>
               <div className="font-mono text-muted tabular-nums">
-                {formatDuration(order.totalMinutes)} total bench time
+                {formatDuration(order.totalMinutes)} of work
               </div>
             </div>
           </div>
@@ -373,7 +417,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
           {/* Line items */}
           <div className="space-y-2">
             <div className="text-xs font-medium uppercase tracking-wider text-muted">
-              Service Scope
+              Agreed work
             </div>
             <ul className="divide-y divide-white/[0.06] rounded-[10px] border border-white/[0.06] bg-bg/60">
               {order.items.map((item) => (
@@ -431,13 +475,13 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
 
             <label className="block space-y-1.5">
               <span className="text-xs font-medium uppercase tracking-wider text-muted">
-                Internal Bench Note
+                Note for the team
               </span>
               <textarea
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Add watchmaker bench notes..."
+                placeholder="The client does not see this"
                 className="w-full rounded-[6px] border border-line bg-raised px-3 py-2 text-sm text-text"
               />
             </label>
@@ -462,10 +506,10 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium uppercase tracking-wider text-muted">
-                Intake Defect Marks ({order.intakeMarks.length})
+                Marks on arrival ({order.intakeMarks.length})
               </span>
               <span className="font-mono text-[11px] text-brass">
-                Click schematic to place pin
+                Click the drawing to add a mark
               </span>
             </div>
 
@@ -486,7 +530,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                 type="text"
                 value={markNote}
                 onChange={(e) => setMarkNote(e.target.value)}
-                placeholder="Optional note before clicking schematic…"
+                placeholder="Note for the next mark"
                 className="flex-1 min-w-[160px] rounded-[6px] border border-line bg-raised px-2.5 py-1.5 text-xs text-text placeholder:text-muted"
               />
             </div>
@@ -549,7 +593,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                     <th className="py-2 px-1">Rate (s/d)</th>
                     <th className="py-2 px-1">Amp (°)</th>
                     <th className="py-2 px-1">Beat (ms)</th>
-                    <th className="py-2 pl-1">WR (ATM)</th>
+                    <th className="py-2 pl-1">Water (ATM)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/[0.06]">
@@ -564,7 +608,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                         onChange={(e) =>
                           setBeforeDraft((d) => ({ ...d, rateSpd: e.target.value }))
                         }
-                        className="w-16 rounded border border-line bg-raised px-1.5 py-1 text-status-cancelled"
+                        className={`w-16 rounded border border-line bg-raised px-1.5 py-2 lg:py-1 ${rateColor(beforeDraft.rateSpd)}`}
                       />
                     </td>
                     <td className="py-2 px-1">
@@ -578,7 +622,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                             amplitudeDeg: e.target.value,
                           }))
                         }
-                        className="w-14 rounded border border-line bg-raised px-1.5 py-1 text-text"
+                        className="w-14 rounded border border-line bg-raised px-1.5 py-2 lg:py-1 text-text"
                       />
                     </td>
                     <td className="py-2 px-1">
@@ -593,7 +637,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                             beatErrorMs: e.target.value,
                           }))
                         }
-                        className="w-14 rounded border border-line bg-raised px-1.5 py-1 text-text"
+                        className="w-14 rounded border border-line bg-raised px-1.5 py-2 lg:py-1 text-text"
                       />
                     </td>
                     <td className="py-2 pl-1">
@@ -604,7 +648,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                         onChange={(e) =>
                           setBeforeDraft((d) => ({ ...d, waterAtm: e.target.value }))
                         }
-                        className="w-12 rounded border border-line bg-raised px-1.5 py-1 text-muted"
+                        className="w-12 rounded border border-line bg-raised px-1.5 py-2 lg:py-1 text-muted"
                       />
                     </td>
                   </tr>
@@ -620,7 +664,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                         onChange={(e) =>
                           setAfterDraft((d) => ({ ...d, rateSpd: e.target.value }))
                         }
-                        className="w-16 rounded border border-line bg-raised px-1.5 py-1 text-status-ready"
+                        className={`w-16 rounded border border-line bg-raised px-1.5 py-2 lg:py-1 ${rateColor(afterDraft.rateSpd)}`}
                       />
                     </td>
                     <td className="py-2 px-1">
@@ -634,7 +678,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                             amplitudeDeg: e.target.value,
                           }))
                         }
-                        className="w-14 rounded border border-line bg-raised px-1.5 py-1 text-text"
+                        className="w-14 rounded border border-line bg-raised px-1.5 py-2 lg:py-1 text-text"
                       />
                     </td>
                     <td className="py-2 px-1">
@@ -649,7 +693,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                             beatErrorMs: e.target.value,
                           }))
                         }
-                        className="w-14 rounded border border-line bg-raised px-1.5 py-1 text-text"
+                        className="w-14 rounded border border-line bg-raised px-1.5 py-2 lg:py-1 text-text"
                       />
                     </td>
                     <td className="py-2 pl-1">
@@ -660,7 +704,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                         onChange={(e) =>
                           setAfterDraft((d) => ({ ...d, waterAtm: e.target.value }))
                         }
-                        className="w-12 rounded border border-line bg-raised px-1.5 py-1 text-muted"
+                        className="w-12 rounded border border-line bg-raised px-1.5 py-2 lg:py-1 text-muted"
                       />
                     </td>
                   </tr>
@@ -668,7 +712,16 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
               </table>
             </div>
 
-            <div className="flex justify-end">
+            <div className="flex items-center justify-between gap-3">
+              <p
+                role={timingError ? 'alert' : undefined}
+                className={`text-xs ${timingError ? 'text-status-cancelled' : 'text-muted'}`}
+              >
+                {timingError ??
+                  (order.timingReadings.some((r) => r.stage === 'after')
+                    ? ''
+                    : 'Not tested after service yet.')}
+              </p>
               <Button
                 variant="secondary"
                 size="sm"
