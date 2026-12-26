@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import {
   DndContext,
   DragOverlay,
@@ -12,22 +12,26 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Search } from 'lucide-react';
+import { Download, GripVertical, Plus, Search } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
+import { buildOrdersCsv, triggerCsvDownload } from '../domain/csvExport.ts';
 import { canTransitionStatus } from '../domain/kpi.ts';
 import {
   BOARD_STATUSES,
   type OrderStatus,
   type OrderView,
+  type WatchClassId,
 } from '../domain/types.ts';
 import {
   ORDER_STATUS_LABELS,
   formatCurrency,
+  formatDuration,
   formatRateSpd,
   formatUtcDateTime,
 } from '../domain/format.ts';
 import { Panel } from '../components/ui/Panel.tsx';
 import { StatusBadge } from '../components/ui/StatusBadge.tsx';
+import { Button } from '../components/ui/Button.tsx';
 import { OrderDrawer } from '../components/workshop/OrderDrawer.tsx';
 
 const COLUMN_ACCENT: Record<OrderStatus, string> = {
@@ -240,10 +244,12 @@ function KanbanColumn({
 }
 
 export function WorkshopOrdersPage() {
-  const { source, orders, loading, error } = useData();
+  const { source, catalog, orders, loading, error } = useData();
   const [searchParams, setSearchParams] = useSearchParams();
   const [showCancelled, setShowCancelled] = useState(false);
   const [query, setQuery] = useState('');
+  const [watchmakerFilter, setWatchmakerFilter] = useState<string>('all');
+  const [classFilter, setClassFilter] = useState<'all' | WatchClassId>('all');
   const [mobileStatus, setMobileStatus] = useState<OrderStatus>('received');
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -266,10 +272,30 @@ export function WorkshopOrdersPage() {
     setSearchParams({});
   };
 
+  const watchmakerStats = useMemo(() => {
+    return catalog.watchmakers.map((wm) => {
+      const active = orders.filter(
+        (o) =>
+          o.watchmakerId === wm.id &&
+          o.status !== 'delivered' &&
+          o.status !== 'cancelled',
+      );
+      const minutes = active.reduce((s, o) => s + o.totalMinutes, 0);
+      const value = active.reduce((s, o) => s + o.total, 0);
+      return { wm, count: active.length, minutes, value };
+    });
+  }, [catalog.watchmakers, orders]);
+
   const filteredOrders = useMemo(() => {
     const q = query.trim().toLowerCase();
     return orders.filter((o) => {
       if (!showCancelled && o.status === 'cancelled') return false;
+      if (watchmakerFilter !== 'all' && o.watchmakerId !== watchmakerFilter) {
+        return false;
+      }
+      if (classFilter !== 'all' && o.watch.watchClass !== classFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         o.number.toLowerCase().includes(q) ||
@@ -279,7 +305,12 @@ export function WorkshopOrdersPage() {
         o.watch.reference.toLowerCase().includes(q)
       );
     });
-  }, [orders, showCancelled, query]);
+  }, [orders, showCancelled, watchmakerFilter, classFilter, query]);
+
+  const handleExportCsv = () => {
+    const csv = buildOrdersCsv(filteredOrders);
+    triggerCsvDownload('calibre-studio-orders.csv', csv);
+  };
 
   const columnsToShow: readonly OrderStatus[] = showCancelled
     ? [...BOARD_STATUSES, 'cancelled']
@@ -349,7 +380,7 @@ export function WorkshopOrdersPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative flex-1 sm:flex-initial">
             <Search
               className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
@@ -361,9 +392,25 @@ export function WorkshopOrdersPage() {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter order, client, watch…"
               aria-label="Filter workshop orders"
-              className="w-full sm:w-56 rounded-[6px] border border-line bg-raised pl-8 pr-3 py-1.5 text-xs text-text placeholder:text-muted"
+              className="w-full sm:w-52 rounded-[6px] border border-line bg-raised pl-8 pr-3 py-1.5 text-xs text-text placeholder:text-muted"
             />
           </div>
+
+          <select
+            value={classFilter}
+            onChange={(e) =>
+              setClassFilter(e.target.value as 'all' | WatchClassId)
+            }
+            aria-label="Filter by watch class"
+            className="rounded-[6px] border border-line bg-raised px-2.5 py-1.5 text-xs text-text cursor-pointer"
+          >
+            <option value="all">All Calibre Classes</option>
+            {catalog.watchClasses.map((wc) => (
+              <option key={wc.id} value={wc.id}>
+                {wc.name}
+              </option>
+            ))}
+          </select>
 
           <label className="inline-flex items-center gap-2 text-xs text-muted cursor-pointer select-none">
             <input
@@ -377,9 +424,62 @@ export function WorkshopOrdersPage() {
               }}
               className="h-3.5 w-3.5 accent-brass rounded"
             />
-            Show cancelled
+            Cancelled
           </label>
+
+          <Button variant="secondary" size="sm" onClick={handleExportCsv}>
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export CSV
+          </Button>
+
+          <Link to="/book">
+            <Button variant="primary" size="sm">
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              New Order
+            </Button>
+          </Link>
         </div>
+      </div>
+
+      {/* Watchmaker Bench Load Strip (click any horologist to filter Kanban) */}
+      <div
+        role="group"
+        aria-label="Filter board by assigned watchmaker"
+        className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        {watchmakerStats.map(({ wm, count, minutes, value }) => {
+          const active = watchmakerFilter === wm.id;
+          return (
+            <button
+              key={wm.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() =>
+                setWatchmakerFilter((prev) => (prev === wm.id ? 'all' : wm.id))
+              }
+              className={`flex items-center justify-between rounded-[8px] border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                active
+                  ? 'border-brass bg-brass-soft/45'
+                  : 'border-line bg-surface/80 hover:border-brass/40'
+              }`}
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-text truncate">
+                  {wm.name}
+                </div>
+                <div className="text-[11px] text-muted truncate">{wm.title}</div>
+              </div>
+              <div className="text-right font-mono tabular-nums shrink-0 ml-2">
+                <div className="text-xs font-semibold text-brass">
+                  {count} active
+                </div>
+                <div className="text-[10px] text-muted">
+                  {formatDuration(minutes)} · {formatCurrency(value)}
+                </div>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {actionError && (

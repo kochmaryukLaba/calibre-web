@@ -66,3 +66,34 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #111318 !important;
+  }
+
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+
+  .passport-sheet {
+    border: 1.5px solid #9c7a3c !important;
+    background: #ffffff !important;
+    color: #111318 !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .passport-sheet * {
+    border-color: #d8d5ce !important;
+  }
+}

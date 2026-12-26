@@ -36,6 +36,11 @@ import {
   type ZoneId,
 } from '../domain/types.ts';
 import { WatchViewer3D } from '../components/watch/WatchViewer3D.tsx';
+import {
+  WATCH_EDITIONS,
+  getDefaultEditionForClass,
+  type WatchEditionId,
+} from '../components/watch/watchEditions.ts';
 import { Panel } from '../components/ui/Panel.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { RollingMoney } from '../components/ui/RollingMoney.tsx';
@@ -91,6 +96,38 @@ export function BookPage() {
   })();
 
   const initialSelections: ServiceSelection[] = (() => {
+    const customParam = searchParams.get('services');
+    if (customParam) {
+      const parsed: ServiceSelection[] = [];
+      const seen = new Set<string>();
+      for (const token of customParam.split(',')) {
+        const [sId, rawZone] = token.trim().split(':');
+        const svc = catalog.services.find((s) => s.id === sId);
+        if (!svc) continue;
+        if (svc.scope === 'watch') {
+          const key = `${svc.id}::watch`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            parsed.push({ serviceId: svc.id, zoneId: null });
+          }
+        } else {
+          const zId = (
+            rawZone && svc.zones.includes(rawZone as ZoneId)
+              ? rawZone
+              : svc.zones[0]
+          ) as ZoneId | undefined;
+          if (zId) {
+            const key = `${svc.id}::${zId}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              parsed.push({ serviceId: svc.id, zoneId: zId });
+            }
+          }
+        }
+      }
+      if (parsed.length > 0) return parsed;
+    }
+
     const pkgId = searchParams.get('package');
     if (pkgId) {
       const pkg = catalog.packages.find((p) => p.id === pkgId);
@@ -108,6 +145,13 @@ export function BookPage() {
 
   // Step 1 state
   const [watchClass, setWatchClass] = useState<WatchClassId>(initialClass);
+  const [editionId, setEditionId] = useState<WatchEditionId>(() => {
+    const param = searchParams.get('edition') as WatchEditionId | null;
+    if (param && WATCH_EDITIONS.some((e) => e.id === param)) {
+      return param;
+    }
+    return getDefaultEditionForClass(initialClass).id;
+  });
   const [selections, setSelections] =
     useState<ServiceSelection[]>(initialSelections);
   const [exploded, setExploded] = useState(false);
@@ -170,8 +214,24 @@ export function BookPage() {
     return null;
   }, [catalog.packages, selections.length, selectionKeys]);
 
+  const handleEditionChange = (nextEditionId: WatchEditionId) => {
+    const spec = WATCH_EDITIONS.find((e) => e.id === nextEditionId);
+    if (!spec) return;
+    setEditionId(spec.id);
+    if (spec.watchClass !== watchClass) {
+      setWatchClass(spec.watchClass);
+      setSelectedSlot(null);
+    }
+    if (!watchDetailsEdited) {
+      setWatchBrand('Calibre Studio');
+      setWatchModel(spec.name);
+      setWatchReference(spec.reference);
+    }
+  };
+
   const handleClassChange = (nextClass: WatchClassId) => {
     setWatchClass(nextClass);
+    setEditionId(getDefaultEditionForClass(nextClass).id);
     setSelectedSlot(null);
     if (!watchDetailsEdited) {
       setWatchBrand(WATCH_PRESETS[nextClass].brand);
@@ -374,34 +434,69 @@ export function BookPage() {
           {/* =============================================================== */}
           {step === 1 && (
             <>
-              <div
-                role="radiogroup"
-                aria-label="Watch class"
-                className="flex flex-wrap gap-2"
-              >
-                {catalog.watchClasses.map((wc) => {
-                  const active = watchClass === wc.id;
-                  return (
-                    <button
-                      key={wc.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => handleClassChange(wc.id)}
-                      className={`rounded-[6px] px-3.5 py-2 text-xs font-medium transition-all cursor-pointer ${
-                        active
-                          ? 'bg-brass text-bg'
-                          : 'bg-white/[0.04] text-muted hover:bg-white/[0.08] hover:text-text'
-                      }`}
-                    >
-                      {wc.name}
-                    </button>
-                  );
-                })}
+              {/* Class tabs + 6 Calibre Editions selector */}
+              <div className="space-y-2.5">
+                <div
+                  role="radiogroup"
+                  aria-label="Watch class"
+                  className="flex flex-wrap gap-2"
+                >
+                  {catalog.watchClasses.map((wc) => {
+                    const active = watchClass === wc.id;
+                    return (
+                      <button
+                        key={wc.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => handleClassChange(wc.id)}
+                        className={`rounded-[6px] px-3.5 py-2 text-xs font-medium transition-all cursor-pointer ${
+                          active
+                            ? 'bg-brass text-bg'
+                            : 'bg-white/[0.04] text-muted hover:bg-white/[0.08] hover:text-text'
+                        }`}
+                      >
+                        {wc.name}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div
+                  role="radiogroup"
+                  aria-label="Watch model edition"
+                  className="flex flex-wrap gap-1.5"
+                >
+                  {WATCH_EDITIONS.map((ed) => {
+                    const active = editionId === ed.id;
+                    return (
+                      <button
+                        key={ed.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => handleEditionChange(ed.id)}
+                        className={`inline-flex items-center gap-2 rounded-[6px] border px-2.5 py-1.5 text-[11px] transition-colors cursor-pointer ${
+                          active
+                            ? 'border-brass/70 bg-brass-soft text-text'
+                            : 'border-white/[0.07] bg-transparent text-muted hover:border-white/20 hover:text-text'
+                        }`}
+                      >
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/25"
+                          style={{ backgroundColor: ed.swatchHex }}
+                          aria-hidden="true"
+                        />
+                        <span>{ed.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <WatchViewer3D
                 watchClass={watchClass}
+                editionId={editionId}
                 selectedZones={selectedZones}
                 focusedZone={focusedZone}
                 exploded={exploded}
@@ -437,7 +532,7 @@ export function BookPage() {
                           : 'text-muted hover:text-text hover:underline'
                       }`}
                     >
-                      {pkg.name} ({formatCurrency(pkgQuote.total)})
+                      {pkg.name} (<RollingMoney value={pkgQuote.total} />)
                     </button>
                   );
                 })}

@@ -79,6 +79,56 @@ export function Header() {
             />
           </Link>
 
+          {/* Center (Desktop Client Role): Direct navigation to Services, Tracker & 3D Booking */}
+          {!isWorkshop && (
+            <nav
+              aria-label="Client navigation"
+              className="hidden md:flex items-center gap-6 text-xs font-medium"
+            >
+              <NavLink
+                to="/"
+                end
+                className={({ isActive }) =>
+                  isActive
+                    ? 'text-brass'
+                    : 'text-muted hover:text-text transition-colors'
+                }
+              >
+                Atelier
+              </NavLink>
+              <NavLink
+                to="/services"
+                className={({ isActive }) =>
+                  isActive
+                    ? 'text-brass'
+                    : 'text-muted hover:text-text transition-colors'
+                }
+              >
+                Services
+              </NavLink>
+              <NavLink
+                to="/track"
+                className={({ isActive }) =>
+                  isActive
+                    ? 'text-brass'
+                    : 'text-muted hover:text-text transition-colors'
+                }
+              >
+                Track Order
+              </NavLink>
+              <NavLink
+                to="/book"
+                className={({ isActive }) =>
+                  isActive
+                    ? 'text-brass'
+                    : 'text-muted hover:text-text transition-colors'
+                }
+              >
+                3D Booking
+              </NavLink>
+            </nav>
+          )}
+
           {/* Right: Role switch + Demo menu */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <div
@@ -206,7 +256,7 @@ export function Header() {
         </div>
 
         {/* Workshop sub-navigation bar (only in Workshop role) */}
-        {isWorkshop && (
+        {isWorkshop ? (
           <nav
             aria-label="Workshop sections"
             className="mx-auto flex max-w-[1320px] gap-6 border-t border-line/70 px-4 sm:px-8"
@@ -219,6 +269,24 @@ export function Header() {
             </NavLink>
             <NavLink to="/workshop/clients" className={workshopTabClass}>
               Clients
+            </NavLink>
+          </nav>
+        ) : (
+          <nav
+            aria-label="Mobile client sections"
+            className="mx-auto flex md:hidden max-w-[1320px] gap-5 overflow-x-auto border-t border-line/60 px-4"
+          >
+            <NavLink to="/" end className={workshopTabClass}>
+              Atelier
+            </NavLink>
+            <NavLink to="/services" className={workshopTabClass}>
+              Services
+            </NavLink>
+            <NavLink to="/track" className={workshopTabClass}>
+              Track Order
+            </NavLink>
+            <NavLink to="/book" className={workshopTabClass}>
+              3D Booking
             </NavLink>
           </nav>
         )}

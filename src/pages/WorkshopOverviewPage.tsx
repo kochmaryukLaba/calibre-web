@@ -7,12 +7,16 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
+import { Download } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
+import { buildOrdersCsv, triggerCsvDownload } from '../domain/csvExport.ts';
 import { formatCurrency, formatPercent } from '../domain/format.ts';
 import { Panel } from '../components/ui/Panel.tsx';
+import { Button } from '../components/ui/Button.tsx';
+import { RollingMoney } from '../components/ui/RollingMoney.tsx';
 
 export function WorkshopOverviewPage() {
-  const { kpi, loading, error } = useData();
+  const { kpi, orders, loading, error } = useData();
 
   if (loading || !kpi) {
     return (
@@ -31,12 +35,12 @@ export function WorkshopOverviewPage() {
   const cards = [
     {
       label: '30-Day Revenue',
-      value: formatCurrency(kpi.revenue30d),
+      value: <RollingMoney value={kpi.revenue30d} />,
       detail: `${kpi.deliveredCount30d} delivered orders`,
     },
     {
       label: 'Average Ticket',
-      value: formatCurrency(kpi.averageTicket30d),
+      value: <RollingMoney value={kpi.averageTicket30d} />,
       detail: 'Delivered orders (30d)',
     },
     {
@@ -58,14 +62,30 @@ export function WorkshopOverviewPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="font-display text-3xl font-semibold text-text">
-          Workshop Overview
-        </h1>
-        <p className="mt-1 text-xs text-muted">
-          Live studio telemetry computed in UTC from delivered and scheduled
-          bench work.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="font-display text-3xl font-semibold text-text">
+            Workshop Overview
+          </h1>
+          <p className="mt-1 text-xs text-muted">
+            Live studio telemetry computed in UTC from delivered and scheduled
+            bench work.
+          </p>
+        </div>
+
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={() =>
+            triggerCsvDownload(
+              'calibre-studio-all-orders.csv',
+              buildOrdersCsv(orders),
+            )
+          }
+        >
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+          Export Orders CSV
+        </Button>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -95,7 +115,7 @@ export function WorkshopOverviewPage() {
             </p>
           </div>
           <span className="font-mono text-xs text-brass tabular-nums">
-            Total: {formatCurrency(kpi.revenue30d)}
+            Total: <RollingMoney value={kpi.revenue30d} />
           </span>
         </div>
 

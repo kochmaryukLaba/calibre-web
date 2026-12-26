@@ -142,14 +142,32 @@ export class SupabaseSource implements DataSource {
         if (authErr) throw mapRpcError(authErr);
       }
 
-      const { data: demo, error: demoErr } = await client
-        .rpc('start_demo')
-        .single<DbDemo>();
-      if (demoErr || !demo) {
-        throw mapRpcError(demoErr ?? { message: 'Failed to start demo session' });
+      const { data: rawDemo, error: demoErr } = await client.rpc('start_demo');
+      const demo = (Array.isArray(rawDemo) ? rawDemo[0] : rawDemo) as
+        | Partial<DbDemo>
+        | null
+        | undefined;
+      if (
+        demoErr ||
+        !demo ||
+        typeof demo.id !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          demo.id,
+        )
+      ) {
+        throw mapRpcError(
+          demoErr ?? { message: 'Cloud demo schema is not initialized' },
+        );
       }
 
-      return new SupabaseSource(client, demo.id);
+      const source = new SupabaseSource(client, demo.id);
+      try {
+        await source.getSnapshot();
+      } catch (snapErr) {
+        source.dispose();
+        throw snapErr;
+      }
+      return source;
     })();
 
     const timeout = new Promise<never>((_, reject) => {
@@ -221,8 +239,25 @@ export class SupabaseSource implements DataSource {
         .eq('demo_id', this.demoId),
     ]);
 
-    if (demoRes.error || !demoRes.data) {
-      throw mapRpcError(demoRes.error ?? { message: 'Demo session missing' });
+    if (
+      demoRes.error ||
+      !demoRes.data ||
+      clientsRes.error ||
+      watchesRes.error ||
+      bookingsRes.error ||
+      itemsRes.error ||
+      marksRes.error ||
+      timingRes.error
+    ) {
+      const firstErr =
+        demoRes.error ??
+        clientsRes.error ??
+        watchesRes.error ??
+        bookingsRes.error ??
+        itemsRes.error ??
+        marksRes.error ??
+        timingRes.error;
+      throw mapRpcError(firstErr ?? { message: 'Demo session missing' });
     }
 
     const session: DemoSession = {

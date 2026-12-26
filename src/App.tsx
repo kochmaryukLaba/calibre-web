@@ -27,6 +27,21 @@ const WorkshopClientsPage = lazy(() =>
     default: m.WorkshopClientsPage,
   })),
 );
+const ServicesCatalogPage = lazy(() =>
+  import('./pages/ServicesCatalogPage.tsx').then((m) => ({
+    default: m.ServicesCatalogPage,
+  })),
+);
+const TrackOrderPage = lazy(() =>
+  import('./pages/TrackOrderPage.tsx').then((m) => ({
+    default: m.TrackOrderPage,
+  })),
+);
+const ChronometerPassportPage = lazy(() =>
+  import('./pages/ChronometerPassportPage.tsx').then((m) => ({
+    default: m.ChronometerPassportPage,
+  })),
+);
 
 function RouteFallback() {
   return (
@@ -44,6 +59,12 @@ export function App() {
           <Routes>
             <Route element={<AppLayout />}>
               <Route path="/" element={<HomePage />} />
+              <Route path="/services" element={<ServicesCatalogPage />} />
+              <Route path="/track" element={<TrackOrderPage />} />
+              <Route
+                path="/passport/:id"
+                element={<ChronometerPassportPage />}
+              />
               <Route path="/book" element={<BookPage />} />
               <Route
                 path="/book/confirmed/:id"

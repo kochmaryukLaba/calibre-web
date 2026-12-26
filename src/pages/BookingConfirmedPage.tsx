@@ -1,5 +1,5 @@
 import { Link, useParams } from 'react-router';
-import { ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ArrowRight, CheckCircle2, FileText, Radar } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import {
   formatCurrency,
@@ -122,15 +122,24 @@ export function BookingConfirmedPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-3 pt-2">
-        <Link to={`/workshop?order=${order.id}`}>
+      <div className="flex flex-wrap gap-2.5 pt-2">
+        <Link to={`/track?order=${order.number}`}>
           <Button variant="primary">
-            View in Workshop
-            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            <Radar className="h-4 w-4" aria-hidden="true" />
+            Track Order Live
           </Button>
         </Link>
-        <Link to="/book">
-          <Button variant="secondary">Book Another Watch</Button>
+        <Link to={`/passport/${order.id}`}>
+          <Button variant="secondary">
+            <FileText className="h-4 w-4" aria-hidden="true" />
+            Chronometer Passport
+          </Button>
+        </Link>
+        <Link to={`/workshop?order=${order.id}`}>
+          <Button variant="secondary">
+            Workshop CRM
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Button>
         </Link>
       </div>
     </Panel>

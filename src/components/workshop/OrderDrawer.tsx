@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { X, Save, Trash2 } from 'lucide-react';
+import { Link } from 'react-router';
+import { FileText, Radar, X, Save, Trash2 } from 'lucide-react';
 import { useData } from '../../data/DataContext.tsx';
 import { canTransitionStatus } from '../../domain/kpi.ts';
 import { calculateDiscountedTotal } from '../../domain/price.ts';
@@ -18,6 +19,7 @@ import {
 import { WatchSchematic2D } from '../watch/WatchSchematic2D.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 import { Button } from '../ui/Button.tsx';
+import { RollingMoney } from '../ui/RollingMoney.tsx';
 
 const ALL_STATUSES: readonly OrderStatus[] = [...BOARD_STATUSES, 'cancelled'];
 
@@ -232,35 +234,54 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
         onClick={(e) => e.stopPropagation()}
       >
         {/* Drawer Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-white/[0.08] px-5 py-4">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2
-                id="order-drawer-title"
-                className="font-mono text-lg font-semibold text-brass tabular-nums"
-              >
-                {order.number}
-              </h2>
-              <StatusBadge status={order.status} />
+        <div className="border-b border-white/[0.08] px-5 py-4 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2
+                  id="order-drawer-title"
+                  className="font-mono text-lg font-semibold text-brass tabular-nums"
+                >
+                  {order.number}
+                </h2>
+                <StatusBadge status={order.status} />
+              </div>
+              <p className="mt-1 text-sm font-medium text-text truncate">
+                {order.watch.brand} {order.watch.model}{' '}
+                {order.watch.reference && (
+                  <span className="font-mono text-xs text-muted">
+                    · {order.watch.reference}
+                  </span>
+                )}
+              </p>
             </div>
-            <p className="mt-1 text-sm font-medium text-text truncate">
-              {order.watch.brand} {order.watch.model}{' '}
-              {order.watch.reference && (
-                <span className="font-mono text-xs text-muted">
-                  · {order.watch.reference}
-                </span>
-              )}
-            </p>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close order drawer"
+              className="rounded-[6px] p-1.5 text-muted hover:bg-raised hover:text-text cursor-pointer"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close order drawer"
-            className="rounded-[6px] p-1.5 text-muted hover:bg-raised hover:text-text cursor-pointer"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              to={`/passport/${order.id}`}
+              className="inline-flex items-center gap-1.5 rounded-[6px] border border-brass/45 bg-brass-soft/25 px-2.5 py-1 text-xs font-medium text-brass hover:bg-brass hover:text-bg transition-colors"
+            >
+              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+              Chronometer Passport / PDF
+            </Link>
+            <Link
+              to={`/track?order=${order.number}`}
+              className="inline-flex items-center gap-1.5 rounded-[6px] border border-line bg-raised px-2.5 py-1 text-xs text-muted hover:border-brass/45 hover:text-text transition-colors"
+            >
+              <Radar className="h-3.5 w-3.5" aria-hidden="true" />
+              Client Tracker View
+            </Link>
+          </div>
         </div>
 
         {/* Scrollable Body */}
@@ -386,7 +407,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                   </div>
                 )}
                 <div className="text-lg font-semibold text-brass">
-                  {formatCurrency(previewTotal)}
+                  <RollingMoney value={previewTotal} />
                 </div>
               </div>
             </div>

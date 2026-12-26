@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 interface TimegrapherHudProps {
   overhauled: boolean;
   reducedMotion: boolean;
+  paused?: boolean;
 }
 
 export function TimegrapherHud({
   overhauled,
   reducedMotion,
+  paused = false,
 }: TimegrapherHudProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const overhauledRef = useRef(overhauled);
@@ -117,7 +119,7 @@ export function TimegrapherHud({
         }
       }
 
-      if (!reducedMotion) {
+      if (!reducedMotion && !paused) {
         offset += 0.22;
         rafId = window.requestAnimationFrame(draw);
       }
@@ -127,7 +129,7 @@ export function TimegrapherHud({
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
     };
-  }, [overhauled, reducedMotion]);
+  }, [overhauled, reducedMotion, paused]);
 
   return (
     <div

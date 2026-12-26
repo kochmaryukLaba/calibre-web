@@ -1,9 +1,11 @@
 import { Fragment, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { ChevronDown, ChevronRight, Search } from 'lucide-react';
+import { ChevronDown, ChevronRight, Download, Search } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
+import { buildClientsCsv, triggerCsvDownload } from '../domain/csvExport.ts';
 import { formatCurrency, formatUtcDate } from '../domain/format.ts';
 import { Panel } from '../components/ui/Panel.tsx';
+import { Button } from '../components/ui/Button.tsx';
 import { StatusBadge } from '../components/ui/StatusBadge.tsx';
 
 export function WorkshopClientsPage() {
@@ -69,19 +71,42 @@ export function WorkshopClientsPage() {
           </p>
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search
-            className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
-            aria-hidden="true"
-          />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search name, phone, brand, ref…"
-            aria-label="Search clients"
-            className="w-full rounded-[6px] border border-line bg-raised pl-8 pr-3 py-2 text-xs text-text placeholder:text-muted"
-          />
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <div className="relative flex-1 sm:w-64">
+            <Search
+              className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search name, phone, brand, ref…"
+              aria-label="Search clients"
+              className="w-full rounded-[6px] border border-line bg-raised pl-8 pr-3 py-2 text-xs text-text placeholder:text-muted"
+            />
+          </div>
+
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              triggerCsvDownload(
+                'calibre-studio-clients.csv',
+                buildClientsCsv(
+                  rows.map((r) => ({
+                    client: r.client,
+                    watches: r.watches,
+                    orderCount: r.clientOrders.length,
+                    totalSpend: r.totalSpend,
+                  })),
+                ),
+              )
+            }
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export CSV
+          </Button>
         </div>
       </div>
 
@@ -171,6 +196,12 @@ export function WorkshopClientsPage() {
                                   <span className="font-mono text-text tabular-nums">
                                     {formatCurrency(ord.total)}
                                   </span>
+                                  <Link
+                                    to={`/passport/${ord.id}`}
+                                    className="font-medium text-muted hover:text-brass"
+                                  >
+                                    Passport
+                                  </Link>
                                   <Link
                                     to={`/workshop?order=${ord.id}`}
                                     className="font-medium text-brass hover:underline"

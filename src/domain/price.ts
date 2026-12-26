@@ -35,6 +35,14 @@ export function calcWorkValue(
   return Math.floor((base * caliberFactor * zoneComplexity + 25000) / 50000) * 5;
 }
 
+export function encodeSelectionsParam(
+  selections: readonly ServiceSelection[],
+): string {
+  return selections
+    .map((s) => `${s.serviceId}:${s.zoneId ?? 'watch'}`)
+    .join(',');
+}
+
 /**
  * Pure integer discount calculation (half-up), discountPct in 0..30.
  */

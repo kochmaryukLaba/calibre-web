@@ -9,10 +9,12 @@ import {
   Box,
 } from 'lucide-react';
 import {
-  buildProceduralWatch,
-  createStudioEnvironment,
-  type ProceduralWatchRig,
-} from './watch3dBuilder.ts';
+  loadWatchRig,
+  createLuxuryStudioEnvironment,
+  setupWatchStudioLights,
+  type WatchRig,
+} from './watchModelLoader.ts';
+import type { WatchEditionId } from './watchEditions.ts';
 import { WatchSchematic2D } from './WatchSchematic2D.tsx';
 import type { WatchClassId, ZoneId } from '../../domain/types.ts';
 
@@ -51,6 +53,7 @@ function easeOutCubic(t: number): number {
 
 interface WatchViewer3DProps {
   watchClass: WatchClassId;
+  editionId?: WatchEditionId;
   selectedZones: readonly ZoneId[];
   focusedZone?: ZoneId | null;
   exploded: boolean;
@@ -62,6 +65,7 @@ interface WatchViewer3DProps {
 
 export function WatchViewer3D({
   watchClass,
+  editionId,
   selectedZones,
   focusedZone = null,
   exploded,
@@ -77,6 +81,11 @@ export function WatchViewer3D({
   const [hoveredZone, setHoveredZone] = useState<ZoneId | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const sceneRef = useRef<THREE.Scene | null>(null);
+  const rigRef = useRef<WatchRig | null>(null);
+  const originalEmissiveRef = useRef<
+    Map<THREE.MeshStandardMaterial, { color: THREE.Color; intensity: number }>
+  >(new Map());
   const selectedRef = useRef<Set<ZoneId>>(new Set(selectedZones));
   const hoveredRef = useRef<ZoneId | null>(null);
   const explodedRef = useRef<boolean>(exploded);
@@ -155,7 +164,7 @@ export function WatchViewer3D({
       0.1,
       50,
     );
-    camera.position.set(0, 0.1, 7.6);
+    camera.position.set(0, 0.1, 8.6);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -169,10 +178,10 @@ export function WatchViewer3D({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.02;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     renderer.domElement.style.display = 'block';
@@ -180,47 +189,11 @@ export function WatchViewer3D({
     renderer.domElement.style.height = '100%';
     renderer.domElement.style.touchAction = 'pan-y';
 
-    const envMap = createStudioEnvironment(renderer);
+    const envMap = createLuxuryStudioEnvironment(renderer);
     scene.environment = envMap;
 
-    // Watchmaker's Bench 3-point studio lighting
-    const keyLight = new THREE.DirectionalLight('#fff6e5', 2.4);
-    keyLight.position.set(3.5, 4.5, 5.2);
-    scene.add(keyLight);
-
-    const rimLight = new THREE.DirectionalLight('#9ec5f0', 1.25);
-    rimLight.position.set(-4.5, 2.2, -2.5);
-    scene.add(rimLight);
-
-    const brassBounce = new THREE.PointLight('#d4af6a', 1.4, 14);
-    brassBounce.position.set(2.8, -2.8, 3.2);
-    scene.add(brassBounce);
-
-    const ambient = new THREE.AmbientLight('#8e95a0', 0.45);
-    scene.add(ambient);
-
-    // Build procedural watch rig
-    const rig: ProceduralWatchRig = buildProceduralWatch(watchClass);
-    scene.add(rig.root);
-
-    // Store original emissive values so brass highlight never corrupts rubies/lume
-    const originalEmissive = new Map<
-      THREE.MeshStandardMaterial,
-      { color: THREE.Color; intensity: number }
-    >();
-    rig.root.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) {
-          if (m instanceof THREE.MeshStandardMaterial && !originalEmissive.has(m)) {
-            originalEmissive.set(m, {
-              color: m.emissive.clone(),
-              intensity: m.emissiveIntensity,
-            });
-          }
-        }
-      }
-    });
+    setupWatchStudioLights(scene);
+    sceneRef.current = scene;
 
     const brassHighlight = new THREE.Color('#D4AF6A');
 
@@ -235,12 +208,14 @@ export function WatchViewer3D({
     let dragStartRotX = 0;
 
     const getHitZone = (clientX: number, clientY: number): ZoneId | null => {
+      const activeRig = rigRef.current;
+      if (!activeRig) return null;
       const rect = renderer.domElement.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return null;
       pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObjects(rig.root.children, true);
+      const hits = raycaster.intersectObjects(activeRig.root.children, true);
       for (const hit of hits) {
         const zid = hit.object.userData.zoneId as ZoneId | undefined;
         if (zid) return zid;
@@ -345,49 +320,49 @@ export function WatchViewer3D({
       }
 
       const p = explodeProgressRef.current;
-      (Object.keys(rig.layers) as ZoneId[]).forEach((zoneId) => {
-        const z0 = rig.assembledZ[zoneId];
-        const z1 = rig.explodedZ[zoneId];
-        rig.layers[zoneId].position.z = z0 + (z1 - z0) * p;
-      });
+      const activeRig = rigRef.current;
+      const originalEmissive = originalEmissiveRef.current;
+      if (activeRig) {
+        (Object.keys(activeRig.layers) as ZoneId[]).forEach((zoneId) => {
+          const z0 = activeRig.assembledZ[zoneId];
+          const z1 = activeRig.explodedZ[zoneId];
+          activeRig.layers[zoneId].position.z = z0 + (z1 - z0) * p;
+        });
 
-      // Smooth camera/rig rotation damping
-      const damp = reducedMotion ? 1 : 0.1;
-      rotCurrentRef.current.y +=
-        (rotTargetRef.current.y - rotCurrentRef.current.y) * damp;
-      rotCurrentRef.current.x +=
-        (rotTargetRef.current.x - rotCurrentRef.current.x) * damp;
+        // Smooth camera/rig rotation damping
+        const damp = reducedMotion ? 1 : 0.1;
+        rotCurrentRef.current.y +=
+          (rotTargetRef.current.y - rotCurrentRef.current.y) * damp;
+        rotCurrentRef.current.x +=
+          (rotTargetRef.current.x - rotCurrentRef.current.x) * damp;
 
-      rig.root.rotation.y = rotCurrentRef.current.y;
-      rig.root.rotation.x = rotCurrentRef.current.x;
+        activeRig.root.rotation.y = rotCurrentRef.current.y;
+        activeRig.root.rotation.x = rotCurrentRef.current.x;
 
-      // Adjust camera distance slightly when exploded so all 5 layers stay comfortably framed
-      const targetCamZ = 7.6 + p * 1.15;
-      camera.position.z += (targetCamZ - camera.position.z) * damp;
+        // Adjust camera distance slightly when exploded so all 5 layers stay comfortably framed
+        const targetCamZ = 8.6 + p * 1.15;
+        camera.position.z += (targetCamZ - camera.position.z) * damp;
 
-      // Live mechanical movement animation (respects prefers-reduced-motion)
-      if (!reducedMotion) {
-        // 4 Hz (28,800 vph) smooth balance wheel oscillation
-        rig.animated.balanceWheel.rotation.z = Math.sin(elapsedSec * 25.13) * 0.55;
-        rig.animated.escapeWheel.rotation.z = -elapsedSec * 0.9;
-        rig.animated.centerGear.rotation.z = elapsedSec * 0.35;
-        rig.animated.secondsHand.rotation.z = -elapsedSec * ((Math.PI * 2) / 60);
-      }
+        // Live mechanical movement animation (respects prefers-reduced-motion)
+        if (!reducedMotion) {
+          // 4 Hz (28,800 vph) smooth balance wheel oscillation
+          activeRig.animated.balanceWheel.rotation.z =
+            Math.sin(elapsedSec * 25.13) * 0.55;
+          activeRig.animated.escapeWheel.rotation.z = -elapsedSec * 0.9;
+          activeRig.animated.centerGear.rotation.z = elapsedSec * 0.35;
+          activeRig.animated.secondsHand.rotation.z =
+            -elapsedSec * ((Math.PI * 2) / 60);
+        }
 
-      // Warm brass highlight for selected / hovered zones
-      const selected = selectedRef.current;
-      const hovered = hoveredRef.current;
-      (Object.keys(rig.layers) as ZoneId[]).forEach((zoneId) => {
-        const isSelected = selected.has(zoneId);
-        const isHovered = hovered === zoneId;
-        rig.layers[zoneId].traverse((obj) => {
-          if (!(obj instanceof THREE.Mesh)) return;
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          for (const m of mats) {
-            if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+        // Warm brass highlight for selected / hovered zones (zero scene.traverse!)
+        const selected = selectedRef.current;
+        const hovered = hoveredRef.current;
+        (Object.keys(activeRig.zoneMaterials) as ZoneId[]).forEach((zoneId) => {
+          const isSelected = selected.has(zoneId);
+          const isHovered = hovered === zoneId;
+          for (const m of activeRig.zoneMaterials[zoneId]) {
             const orig = originalEmissive.get(m);
             if (!orig) continue;
-
             if (isSelected) {
               m.emissive.copy(brassHighlight);
               m.emissiveIntensity = 0.42;
@@ -400,7 +375,7 @@ export function WatchViewer3D({
             }
           }
         });
-      });
+      }
 
       renderer.render(scene, camera);
     };
@@ -415,11 +390,80 @@ export function WatchViewer3D({
       domEl.removeEventListener('pointerup', onPointerUp);
       domEl.removeEventListener('pointercancel', onPointerUp);
       domEl.removeEventListener('pointerleave', onPointerLeave);
-      rig.dispose();
+      if (rigRef.current) {
+        scene.remove(rigRef.current.root);
+        rigRef.current.dispose();
+        rigRef.current = null;
+      }
+      originalEmissiveRef.current.clear();
+      sceneRef.current = null;
       envMap.dispose();
       renderer.dispose();
     };
-  }, [watchClass, viewMode, webglAvailable]);
+  }, [viewMode, webglAvailable]);
+
+  // Swap watch rig seamlessly inside the persistent WebGL scene (zero context recreation or blank flash)
+  useEffect(() => {
+    if (viewMode !== '3d' || !webglAvailable) return;
+    const scene = sceneRef.current;
+    if (!scene) return;
+    let cancelled = false;
+
+    void loadWatchRig(watchClass, editionId)
+      .then((loaded) => {
+        if (cancelled) {
+          loaded.dispose();
+          return;
+        }
+        const prev = rigRef.current;
+        if (prev) {
+          scene.remove(prev.root);
+          prev.dispose();
+        }
+        const emissiveMap = new Map<
+          THREE.MeshStandardMaterial,
+          { color: THREE.Color; intensity: number }
+        >();
+        loaded.root.traverse((obj) => {
+          if (obj instanceof THREE.Mesh) {
+            const mats = Array.isArray(obj.material)
+              ? obj.material
+              : [obj.material];
+            for (const m of mats) {
+              if (
+                m instanceof THREE.MeshStandardMaterial &&
+                !emissiveMap.has(m)
+              ) {
+                emissiveMap.set(m, {
+                  color: m.emissive.clone(),
+                  intensity: m.emissiveIntensity,
+                });
+              }
+            }
+          }
+        });
+        // Preserve current rotation & explode offset immediately on swap
+        loaded.root.rotation.y = rotCurrentRef.current.y;
+        loaded.root.rotation.x = rotCurrentRef.current.x;
+        const p = explodeProgressRef.current;
+        (Object.keys(loaded.layers) as ZoneId[]).forEach((zoneId) => {
+          loaded.layers[zoneId].position.z =
+            loaded.assembledZ[zoneId] +
+            (loaded.explodedZ[zoneId] - loaded.assembledZ[zoneId]) * p;
+        });
+
+        originalEmissiveRef.current = emissiveMap;
+        rigRef.current = loaded;
+        scene.add(loaded.root);
+      })
+      .catch(() => {
+        if (!cancelled) setViewMode('2d');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [watchClass, editionId, viewMode, webglAvailable]);
 
   const nudgeRotation = (deltaY: number) => {
     rotTargetRef.current.y += deltaY;
