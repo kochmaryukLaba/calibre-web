@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
+  MouseSensor,
+  TouchSensor,
   useDraggable,
   useDroppable,
   useSensor,
@@ -12,8 +13,14 @@ import {
   type DragStartEvent,
 } from '@dnd-kit/core';
 import { CSS } from '@dnd-kit/utilities';
-import { Download, GripVertical, Plus, Search } from 'lucide-react';
+import { Download, Plus, Search } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
+import {
+  ATTENTION_KINDS,
+  attentionKinds,
+  isOverdue,
+  type AttentionKind,
+} from '../domain/attention.ts';
 import { buildOrdersCsv, triggerCsvDownload } from '../domain/csvExport.ts';
 import { canTransitionStatus } from '../domain/kpi.ts';
 import {
@@ -30,8 +37,8 @@ import {
   formatUtcDateTime,
 } from '../domain/format.ts';
 import { Panel } from '../components/ui/Panel.tsx';
-import { StatusBadge } from '../components/ui/StatusBadge.tsx';
 import { Button, LinkButton } from '../components/ui/Button.tsx';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx';
 import { OrderDrawer } from '../components/workshop/OrderDrawer.tsx';
 
 const COLUMN_ACCENT: Record<OrderStatus, string> = {
@@ -48,13 +55,13 @@ function OrderCardContent({
   order,
   onOpen,
   onStatusChange,
-  dragHandleProps,
+  now,
   isOverlay = false,
 }: {
   order: OrderView;
   onOpen: () => void;
   onStatusChange?: (status: OrderStatus) => void;
-  dragHandleProps?: Record<string, unknown>;
+  now: number;
   isOverlay?: boolean;
 }) {
   const latestTiming =
@@ -86,6 +93,11 @@ function OrderCardContent({
               </span>
             )}
           </div>
+          {isOverdue(order, now) && (
+            <div className="mt-1 text-[11px] text-status-cancelled">
+              Overdue since {formatUtcDateTime(order.endsAt).replace(' UTC', '')}
+            </div>
+          )}
           {order.workRequests.some((r) => r.status === 'pending') && (
             <div className="mt-1 text-[11px] text-brass">Awaiting client</div>
           )}
@@ -105,16 +117,6 @@ function OrderCardContent({
           </div>
         </button>
 
-        {dragHandleProps && (
-          <button
-            type="button"
-            aria-label={`Drag order ${order.number}`}
-            className="hidden lg:inline-flex rounded p-1 text-muted/70 hover:bg-surface hover:text-text cursor-grab active:cursor-grabbing"
-            {...dragHandleProps}
-          >
-            <GripVertical className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
       </div>
 
       <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-line/70 pt-2 font-mono text-[11px] tabular-nums">
@@ -144,6 +146,9 @@ function OrderCardContent({
           <select
             aria-label={`Change status for ${order.number}`}
             value={order.status}
+            // The card around it is draggable
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
             onChange={(e) => onStatusChange(e.target.value as OrderStatus)}
             className="w-full rounded-[5px] border border-line bg-bg px-2 py-2.5 lg:py-1 text-[11px] text-muted hover:border-brass/50 hover:text-text cursor-pointer"
           >
@@ -168,12 +173,14 @@ function DraggableOrderCard({
   order,
   onOpen,
   onStatusChange,
+  now,
 }: {
   order: OrderView;
   onOpen: () => void;
   onStatusChange: (status: OrderStatus) => void;
+  now: number;
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
+  const { listeners, setNodeRef, transform, isDragging } =
     useDraggable({
       id: order.id,
       disabled: order.status === 'cancelled',
@@ -187,13 +194,16 @@ function DraggableOrderCard({
     <div
       ref={setNodeRef}
       style={style}
-      className={isDragging ? 'opacity-35' : undefined}
+      {...listeners}
+      className={`select-none ${isDragging ? 'opacity-35' : ''} ${
+        order.status === 'cancelled' ? '' : 'cursor-grab active:cursor-grabbing'
+      }`}
     >
       <OrderCardContent
         order={order}
         onOpen={onOpen}
         onStatusChange={onStatusChange}
-        dragHandleProps={{ ...listeners, ...attributes }}
+        now={now}
       />
     </div>
   );
@@ -204,11 +214,13 @@ function KanbanColumn({
   orders,
   onOpenOrder,
   onStatusChange,
+  now,
 }: {
   status: OrderStatus;
   orders: OrderView[];
   onOpenOrder: (id: string) => void;
   onStatusChange: (orderId: string, status: OrderStatus) => void;
+  now: number;
 }) {
   const { isOver, setNodeRef } = useDroppable({ id: status });
 
@@ -244,6 +256,7 @@ function KanbanColumn({
         ) : (
           orders.map((order) => (
             <DraggableOrderCard
+              now={now}
               key={order.id}
               order={order}
               onOpen={() => onOpenOrder(order.id)}
@@ -259,17 +272,40 @@ function KanbanColumn({
 export function WorkshopOrdersPage() {
   const { source, catalog, orders, loading, error } = useData();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [showCancelled, setShowCancelled] = useState(false);
   const [query, setQuery] = useState('');
   const [watchmakerFilter, setWatchmakerFilter] = useState<string>('all');
-  const [classFilter, setClassFilter] = useState<'all' | WatchClassId>('all');
+  const [classFilter, setClassFilter] = useState<
+    'all' | 'cancelled' | WatchClassId
+  >('all');
+  const showCancelled = classFilter === 'cancelled';
+  const [attention, setAttention] = useState<AttentionKind | null>(null);
+  const [moved, setMoved] = useState<{
+    id: string;
+    number: string;
+    from: OrderStatus;
+    to: OrderStatus;
+  } | null>(null);
+  const [cancelling, setCancelling] = useState<OrderView | null>(null);
+  const [now, setNow] = useState(() => Date.now());
   const [mobileStatus, setMobileStatus] = useState<OrderStatus>('received');
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    // Press and hold, so a swipe still scrolls the board
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
   );
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (!moved) return;
+    const timer = window.setTimeout(() => setMoved(null), 8000);
+    return () => window.clearTimeout(timer);
+  }, [moved]);
 
   const selectedOrderId = searchParams.get('order');
   const selectedOrder = useMemo(
@@ -303,7 +339,8 @@ export function WorkshopOrdersPage() {
     const q = query.trim().toLowerCase();
     const boardSince = new Date().getTime() - 30 * 86_400_000;
     return orders.filter((o) => {
-      if (!showCancelled && o.status === 'cancelled') return false;
+      if (showCancelled !== (o.status === 'cancelled')) return false;
+      if (attention && !attentionKinds(o, now).includes(attention)) return false;
       // Older deliveries leave the board unless searched for; they stay in Clients and in the watch history
       if (!q && o.deliveredAt && Date.parse(o.deliveredAt) < boardSince) {
         return false;
@@ -311,7 +348,11 @@ export function WorkshopOrdersPage() {
       if (watchmakerFilter !== 'all' && o.watchmakerId !== watchmakerFilter) {
         return false;
       }
-      if (classFilter !== 'all' && o.watch.watchClass !== classFilter) {
+      if (
+        classFilter !== 'all' &&
+        classFilter !== 'cancelled' &&
+        o.watch.watchClass !== classFilter
+      ) {
         return false;
       }
       if (!q) return true;
@@ -324,7 +365,15 @@ export function WorkshopOrdersPage() {
         o.watch.serial.toLowerCase().includes(q)
       );
     });
-  }, [orders, showCancelled, watchmakerFilter, classFilter, query]);
+  }, [orders, showCancelled, attention, now, watchmakerFilter, classFilter, query]);
+
+  const attentionCounts = useMemo(() => {
+    const kinds = orders.flatMap((o) => attentionKinds(o, now));
+    return ATTENTION_KINDS.map((k) => ({
+      ...k,
+      count: kinds.filter((id) => id === k.id).length,
+    })).filter((k) => k.count > 0 || k.id === attention);
+  }, [orders, now, attention]);
 
   const handleExportCsv = () => {
     const csv = buildOrdersCsv(filteredOrders);
@@ -332,20 +381,40 @@ export function WorkshopOrdersPage() {
   };
 
   const columnsToShow: readonly OrderStatus[] = showCancelled
-    ? [...BOARD_STATUSES, 'cancelled']
+    ? ['cancelled']
     : BOARD_STATUSES;
 
-  const handleStatusChange = async (
+  const moveOrder = async (
     orderId: string,
     nextStatus: OrderStatus,
+    canUndo = true,
   ) => {
     setActionError(null);
+    setMoved(null);
+    const order = orders.find((o) => o.id === orderId);
     try {
       await source.setStatus(orderId, nextStatus);
+      if (order && canUndo && canTransitionStatus(nextStatus, order.status)) {
+        setMoved({
+          id: orderId,
+          number: order.number,
+          from: order.status,
+          to: nextStatus,
+        });
+      }
     } catch (err) {
       setActionError(
         err instanceof Error ? err.message : 'Unable to update order status.',
       );
+    }
+  };
+
+  /** Cancelling cannot be taken back, so it asks first. */
+  const handleStatusChange = (orderId: string, nextStatus: OrderStatus) => {
+    if (nextStatus === 'cancelled') {
+      setCancelling(orders.find((o) => o.id === orderId) ?? null);
+    } else {
+      void moveOrder(orderId, nextStatus);
     }
   };
 
@@ -362,7 +431,7 @@ export function WorkshopOrdersPage() {
     const existing = orders.find((o) => o.id === orderId);
     if (!existing || existing.status === targetStatus) return;
     if (!canTransitionStatus(existing.status, targetStatus)) return;
-    void handleStatusChange(orderId, targetStatus);
+    handleStatusChange(orderId, targetStatus);
   };
 
   if (loading) {
@@ -384,7 +453,10 @@ export function WorkshopOrdersPage() {
     : null;
 
   const filtering =
-    query.trim() !== '' || classFilter !== 'all' || watchmakerFilter !== 'all';
+    query.trim() !== '' ||
+    attention !== null ||
+    classFilter !== 'all' ||
+    watchmakerFilter !== 'all';
   const nothingFound = filtering && filteredOrders.length === 0;
   // While filtering, a phone shows the first stage that has a match
   const shownStatus =
@@ -398,6 +470,7 @@ export function WorkshopOrdersPage() {
     setQuery('');
     setClassFilter('all');
     setWatchmakerFilter('all');
+    setAttention(null);
   };
 
   return (
@@ -408,12 +481,29 @@ export function WorkshopOrdersPage() {
           <h1 className="font-display text-3xl font-semibold text-text">
             Workshop Board
           </h1>
-          <p className="mt-0.5 text-xs text-muted">
-            <span className="hidden lg:inline">
-              Drag a card to its next stage.{' '}
-            </span>
-            Open a card for details.
-          </p>
+          {attentionCounts.length > 0 ? (
+            <div
+              role="group"
+              aria-label="Needs attention"
+              className="mt-0.5 flex flex-wrap gap-x-4 text-xs"
+            >
+              {attentionCounts.map((k) => (
+                <button
+                  key={k.id}
+                  type="button"
+                  aria-pressed={attention === k.id}
+                  onClick={() => setAttention(attention === k.id ? null : k.id)}
+                  className={`cursor-pointer py-2.5 underline-offset-4 hover:underline lg:py-1 ${
+                    k.id === 'overdue' ? 'text-status-cancelled' : 'text-brass'
+                  } ${attention === k.id ? 'underline' : ''}`}
+                >
+                  {k.count} {k.label.toLowerCase()}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-0.5 text-xs text-muted">Nothing needs attention.</p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 lg:shrink-0 lg:flex-nowrap">
@@ -435,33 +525,21 @@ export function WorkshopOrdersPage() {
           <select
             value={classFilter}
             onChange={(e) =>
-              setClassFilter(e.target.value as 'all' | WatchClassId)
+              setClassFilter(
+                e.target.value as 'all' | 'cancelled' | WatchClassId,
+              )
             }
-            aria-label="Filter by watch class"
+            aria-label="Show orders"
             className="rounded-[6px] border border-line bg-raised px-2.5 py-3 lg:py-1.5 text-xs text-text cursor-pointer"
           >
-            <option value="all">All watch types</option>
+            <option value="all">All orders</option>
             {catalog.watchClasses.map((wc) => (
               <option key={wc.id} value={wc.id}>
                 {wc.name}
               </option>
             ))}
+            <option value="cancelled">Cancelled</option>
           </select>
-
-          <label className="inline-flex items-center gap-2 text-xs text-muted cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={showCancelled}
-              onChange={(e) => {
-                setShowCancelled(e.target.checked);
-                if (!e.target.checked && mobileStatus === 'cancelled') {
-                  setMobileStatus('received');
-                }
-              }}
-              className="h-3.5 w-3.5 accent-brass rounded"
-            />
-            Cancelled
-          </label>
 
           <Button variant="secondary" size="sm" onClick={handleExportCsv}>
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
@@ -574,10 +652,11 @@ export function WorkshopOrdersPage() {
           ) : (
             mobileOrders.map((order) => (
               <OrderCardContent
+                now={now}
                 key={order.id}
                 order={order}
                 onOpen={() => openOrder(order.id)}
-                onStatusChange={(next) => void handleStatusChange(order.id, next)}
+                onStatusChange={(next) => handleStatusChange(order.id, next)}
               />
             ))
           )}
@@ -592,7 +671,9 @@ export function WorkshopOrdersPage() {
           onDragEnd={handleDragEnd}
         >
           <div
-            className="grid auto-cols-[minmax(168px,1fr)] grid-flow-col gap-3 overflow-x-auto pb-1"
+            className={`grid auto-cols-[minmax(168px,1fr)] grid-flow-col gap-3 overflow-x-auto pb-1 ${
+              showCancelled ? 'max-w-xs' : ''
+            }`}
           >
             {columnsToShow.map((status) => (
               <KanbanColumn
@@ -600,7 +681,8 @@ export function WorkshopOrdersPage() {
                 status={status}
                 orders={filteredOrders.filter((o) => o.status === status)}
                 onOpenOrder={openOrder}
-                onStatusChange={(id, next) => void handleStatusChange(id, next)}
+                onStatusChange={handleStatusChange}
+                now={now}
               />
             ))}
           </div>
@@ -609,6 +691,7 @@ export function WorkshopOrdersPage() {
             {draggedOrder && (
               <div className="w-56">
                 <OrderCardContent
+                  now={now}
                   order={draggedOrder}
                   onOpen={() => {}}
                   isOverlay
@@ -619,19 +702,36 @@ export function WorkshopOrdersPage() {
         </DndContext>
       </div>
 
-      {/* Cancelled summary hint when hidden */}
-      {!showCancelled && orders.some((o) => o.status === 'cancelled') && (
-        <div className="flex items-center gap-2 text-xs text-muted">
-          <StatusBadge status="cancelled" />
+      {moved && (
+        <div
+          role="status"
+          className="fixed inset-x-4 bottom-5 z-30 mx-auto flex w-fit items-center gap-4 rounded-[8px] border border-line bg-raised px-4 py-2 text-sm text-text shadow-2xl"
+        >
           <span>
-            {orders.filter((o) => o.status === 'cancelled').length} cancelled{' '}
-            {orders.filter((o) => o.status === 'cancelled').length === 1
-              ? 'order'
-              : 'orders'}{' '}
-            hidden.
+            {moved.number} moved to {ORDER_STATUS_LABELS[moved.to]}
           </span>
+          <button
+            type="button"
+            onClick={() => void moveOrder(moved.id, moved.from, false)}
+            className="cursor-pointer py-1.5 font-medium text-brass hover:underline"
+          >
+            Undo
+          </button>
         </div>
       )}
+
+      <ConfirmDialog
+        open={cancelling !== null}
+        title={`Cancel order ${cancelling?.number ?? ''}?`}
+        description="The booked time becomes free. A cancelled order cannot be opened again."
+        confirmLabel="Cancel order"
+        cancelLabel="Keep it"
+        onConfirm={() => {
+          if (cancelling) void moveOrder(cancelling.id, 'cancelled', false);
+          setCancelling(null);
+        }}
+        onCancel={() => setCancelling(null)}
+      />
 
       <OrderDrawer order={selectedOrder} onClose={closeOrder} />
     </div>

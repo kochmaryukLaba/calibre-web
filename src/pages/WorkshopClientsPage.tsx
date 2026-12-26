@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { ChevronDown, ChevronRight, Download, Search } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import { buildClientsCsv, triggerCsvDownload } from '../domain/csvExport.ts';
@@ -56,7 +56,25 @@ function ClientOrders({ orders }: { orders: OrderView[] }) {
 export function WorkshopClientsPage() {
   const { snapshot, orders, loading, error } = useData();
   const [query, setQuery] = useState('');
-  const [expandedClientId, setExpandedClientId] = useState<string | null>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const expandedClientId = searchParams.get('client');
+  const setExpandedClientId = (id: string | null) =>
+    setSearchParams(id ? { client: id } : {}, { replace: true });
+
+  // A link from the search may point at a client further down
+  const ready = snapshot !== null;
+  useEffect(() => {
+    if (!ready || !expandedClientId) return;
+    // The next frame, after the layout has scrolled a new page to the top
+    const frame = requestAnimationFrame(() => {
+      for (const el of document.querySelectorAll(
+        `[data-client="${CSS.escape(expandedClientId)}"]`,
+      )) {
+        if (el.getClientRects().length > 0) el.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ready, expandedClientId]);
 
   const rows = useMemo(() => {
     if (!snapshot) return [];
@@ -164,7 +182,7 @@ export function WorkshopClientsPage() {
           {rows.map(({ client, watches, clientOrders, totalSpend }) => {
             const expanded = expandedClientId === client.id;
             return (
-              <li key={client.id}>
+              <li key={client.id} data-client={client.id} className="scroll-mt-28">
                 <Panel className="p-4">
                   <button
                     type="button"
@@ -223,6 +241,7 @@ export function WorkshopClientsPage() {
                 return (
                   <Fragment key={client.id}>
                     <tr
+                      data-client={client.id}
                       onClick={() =>
                         setExpandedClientId(expanded ? null : client.id)
                       }

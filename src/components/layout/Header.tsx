@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router';
 import { Check, ChevronDown, Copy, RotateCcw, Radio } from 'lucide-react';
 import { useData } from '../../data/DataContext.tsx';
 import { Button } from '../ui/Button.tsx';
+import { QuickSearch } from '../search/QuickSearch.tsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 
 export function Header() {
@@ -266,7 +267,7 @@ export function Header() {
         {isWorkshop ? (
           <nav
             aria-label="Workshop sections"
-            className="mx-auto flex max-w-[1320px] gap-6 border-t border-line/70 px-4 sm:px-8"
+            className="mx-auto flex max-w-[1320px] gap-5 border-t border-line/70 px-4 sm:gap-6 sm:px-8"
           >
             <NavLink to="/workshop" end className={workshopTabClass}>
               Orders
@@ -280,6 +281,7 @@ export function Header() {
             <NavLink to="/workshop/clients" className={workshopTabClass}>
               Clients
             </NavLink>
+            <QuickSearch />
           </nav>
         ) : (
           <nav

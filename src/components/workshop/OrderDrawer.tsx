@@ -30,6 +30,7 @@ import { WatchSchematic2D } from '../watch/WatchSchematic2D.tsx';
 import { OrderHistorySection } from './OrderHistorySection.tsx';
 import { WatchSerialSection } from './WatchSerialSection.tsx';
 import { WorkRequestsSection } from './WorkRequestsSection.tsx';
+import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 import { StatusBadge } from '../ui/StatusBadge.tsx';
 import { Button } from '../ui/Button.tsx';
 import { RollingMoney } from '../ui/RollingMoney.tsx';
@@ -83,6 +84,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
   const [notes, setNotes] = useState(order?.notes ?? '');
   const [saving, setSaving] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -120,11 +122,11 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
   useEffect(() => {
     if (!order) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape' && !confirmCancel) onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [order, onClose]);
+  }, [order, onClose, confirmCancel]);
 
   // Keep the keyboard inside the open drawer and give focus back on close
   const openId = order?.id;
@@ -349,7 +351,9 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                 value={order.status}
                 disabled={statusBusy || order.status === 'cancelled'}
                 onChange={(e) =>
-                  handleStatusChange(e.target.value as OrderStatus)
+                  e.target.value === 'cancelled'
+                    ? setConfirmCancel(true)
+                    : void handleStatusChange(e.target.value as OrderStatus)
                 }
                 className="w-full rounded-[6px] border border-line bg-raised px-3 py-2 text-sm text-text disabled:opacity-60"
               >
@@ -736,6 +740,21 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
 
           <OrderHistorySection key={`history-${order.id}`} order={order} />
         </div>
+      </div>
+      {/* Clicks here must not reach the backdrop, which closes the drawer */}
+      <div onClick={(e) => e.stopPropagation()}>
+        <ConfirmDialog
+          open={confirmCancel}
+          title={`Cancel order ${order.number}?`}
+          description="The booked time becomes free. A cancelled order cannot be opened again."
+          confirmLabel="Cancel order"
+          cancelLabel="Keep it"
+          onConfirm={() => {
+            setConfirmCancel(false);
+            void handleStatusChange('cancelled');
+          }}
+          onCancel={() => setConfirmCancel(false)}
+        />
       </div>
     </div>
   );
