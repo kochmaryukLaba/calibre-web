@@ -5,8 +5,9 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { Link } from 'react-router';
-import { FileText, Radar, X, Save, Trash2 } from 'lucide-react';
+import { Check, Copy, FileText, Radar, X, Save, Trash2 } from 'lucide-react';
 import { useData } from '../../data/DataContext.tsx';
+import { buildClientMessage } from '../../domain/clientMessage.ts';
 import { canTransitionStatus } from '../../domain/kpi.ts';
 import { calculateDiscountedTotal } from '../../domain/price.ts';
 import {
@@ -79,7 +80,9 @@ interface OrderDrawerProps {
 }
 
 export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
-  const { source } = useData();
+  const { source, snapshot } = useData();
+  const [messageCopied, setMessageCopied] = useState(false);
+  const [messageToCopy, setMessageToCopy] = useState<string | null>(null);
   const [discountPct, setDiscountPct] = useState(order?.discountPct ?? 0);
   const [notes, setNotes] = useState(order?.notes ?? '');
   const [saving, setSaving] = useState(false);
@@ -115,6 +118,8 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
     setTimingMessage(null);
     setTimingError(null);
     setErrorMessage(null);
+    setMessageCopied(false);
+    setMessageToCopy(null);
   } else if (!order && prevOrderId !== null) {
     setPrevOrderId(null);
   }
@@ -179,6 +184,24 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
       );
     } finally {
       setStatusBusy(false);
+    }
+  };
+
+  const handleCopyMessage = async () => {
+    const url = new URL(`${import.meta.env.BASE_URL}track`, window.location.origin);
+    url.searchParams.set('order', order.number);
+    // Without the code, another device would open a demo session of its own
+    if (snapshot?.mode === 'cloud') {
+      url.searchParams.set('demo', snapshot.session.pairCode);
+    }
+    const text = buildClientMessage(order, url.href, Date.now());
+    try {
+      await navigator.clipboard.writeText(text);
+      setMessageToCopy(null);
+      setMessageCopied(true);
+      window.setTimeout(() => setMessageCopied(false), 2500);
+    } catch {
+      setMessageToCopy(text);
     }
   };
 
@@ -315,22 +338,48 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
             </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-5 text-xs text-muted">
             <Link
               to={`/passport/${order.id}`}
-              className="inline-flex items-center gap-1.5 rounded-[6px] border border-brass/45 bg-brass-soft/25 px-2.5 py-2.5 lg:py-1 text-xs font-medium text-brass hover:bg-brass hover:text-bg transition-colors"
+              className="inline-flex items-center gap-1.5 py-2.5 underline-offset-4 hover:text-text hover:underline lg:py-1"
             >
-              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
-              Service passport
+              <FileText className="h-3.5 w-3.5 text-brass" aria-hidden="true" />
+              Passport
             </Link>
             <Link
               to={`/track?order=${order.number}`}
-              className="inline-flex items-center gap-1.5 rounded-[6px] border border-line bg-raised px-2.5 py-2.5 lg:py-1 text-xs text-muted hover:border-brass/45 hover:text-text transition-colors"
+              className="inline-flex items-center gap-1.5 py-2.5 underline-offset-4 hover:text-text hover:underline lg:py-1"
             >
-              <Radar className="h-3.5 w-3.5" aria-hidden="true" />
-              What the client sees
+              <Radar className="h-3.5 w-3.5 text-brass" aria-hidden="true" />
+              Client view
             </Link>
+            <button
+              type="button"
+              onClick={() => void handleCopyMessage()}
+              className="inline-flex cursor-pointer items-center gap-1.5 py-2.5 underline-offset-4 hover:text-text hover:underline lg:py-1"
+            >
+              {messageCopied ? (
+                <Check className="h-3.5 w-3.5 text-status-ready" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-brass" aria-hidden="true" />
+              )}
+              <span aria-live="polite">
+                {messageCopied ? 'Message copied' : 'Copy message'}
+              </span>
+            </button>
           </div>
+          {messageToCopy && (
+            <label className="block space-y-1.5 text-xs text-muted">
+              <span>The browser blocked copying. Select the text and copy it:</span>
+              <textarea
+                readOnly
+                rows={6}
+                value={messageToCopy}
+                onFocus={(e) => e.target.select()}
+                className="w-full rounded-[6px] border border-line bg-raised px-3 py-2 text-sm text-text"
+              />
+            </label>
+          )}
         </div>
 
         {/* Scrollable Body */}
