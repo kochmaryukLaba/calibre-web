@@ -90,7 +90,7 @@ export function Header() {
                 end
                 className={({ isActive }) =>
                   isActive
-                    ? 'text-brass'
+                    ? 'text-text'
                     : 'text-muted hover:text-text transition-colors'
                 }
               >
@@ -100,7 +100,7 @@ export function Header() {
                 to="/services"
                 className={({ isActive }) =>
                   isActive
-                    ? 'text-brass'
+                    ? 'text-text'
                     : 'text-muted hover:text-text transition-colors'
                 }
               >
@@ -110,7 +110,7 @@ export function Header() {
                 to="/track"
                 className={({ isActive }) =>
                   isActive
-                    ? 'text-brass'
+                    ? 'text-text'
                     : 'text-muted hover:text-text transition-colors'
                 }
               >
@@ -120,7 +120,7 @@ export function Header() {
                 to="/book"
                 className={({ isActive }) =>
                   isActive
-                    ? 'text-brass'
+                    ? 'text-text'
                     : 'text-muted hover:text-text transition-colors'
                 }
               >
@@ -134,7 +134,7 @@ export function Header() {
             <div
               role="group"
               aria-label="Workspace role"
-              className="inline-flex rounded-[6px] border border-line bg-bg p-0.5"
+              className="inline-flex rounded-[6px] p-0.5"
             >
               <button
                 type="button"
@@ -142,7 +142,7 @@ export function Header() {
                 onClick={() => navigate('/')}
                 className={`rounded-[4px] px-2 py-1 sm:px-3 text-xs font-medium transition-colors cursor-pointer ${
                   !isWorkshop
-                    ? 'bg-brass text-bg'
+                    ? 'bg-raised text-text'
                     : 'text-muted hover:text-text'
                 }`}
               >
@@ -154,7 +154,7 @@ export function Header() {
                 onClick={() => navigate('/workshop')}
                 className={`rounded-[4px] px-2 py-1 sm:px-3 text-xs font-medium transition-colors cursor-pointer ${
                   isWorkshop
-                    ? 'bg-brass text-bg'
+                    ? 'bg-raised text-text'
                     : 'text-muted hover:text-text'
                 }`}
               >
@@ -164,7 +164,7 @@ export function Header() {
 
             <div className="relative" ref={menuRef}>
               <Button
-                variant="secondary"
+                variant="ghost"
                 size="sm"
                 className="px-2 sm:px-3"
                 aria-expanded={menuOpen}

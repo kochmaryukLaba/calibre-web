@@ -15,6 +15,7 @@ import type {
   ZoneId,
 } from '../domain/types.ts';
 import { getDefaultEditionForClass } from '../components/watch/watchEditions.ts';
+import { SymptomDiagnosticSection } from '../components/home/SymptomDiagnosticSection.tsx';
 import { WatchSchematic2D } from '../components/watch/WatchSchematic2D.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { RollingMoney } from '../components/ui/RollingMoney.tsx';
@@ -370,6 +371,12 @@ export function ServicesCatalogPage() {
           </Link>
         </Panel>
       </div>
+
+      <SymptomDiagnosticSection
+        watchClass={watchClass}
+        editionId={edition.id}
+        editionName={edition.name}
+      />
     </div>
   );
 }

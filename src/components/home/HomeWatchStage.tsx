@@ -1,16 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router';
 import * as THREE from 'three';
-import {
-  ArrowRight,
-  RotateCcw,
-  Sparkles,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
-import { useData } from '../../data/DataContext.tsx';
-import { calculatePackageQuote } from '../../domain/price.ts';
-import { formatDuration } from '../../domain/format.ts';
+import { ArrowRight, Volume2, VolumeX } from 'lucide-react';
 import type { ZoneId } from '../../domain/types.ts';
 import {
   createLuxuryStudioEnvironment,
@@ -24,52 +15,28 @@ import {
 } from '../watch/watchEditions.ts';
 import { detectWebGL } from '../watch/detectWebGL.ts';
 import { WatchSchematic2D } from '../watch/WatchSchematic2D.tsx';
-import { TimegrapherHud } from '../hero/TimegrapherHud.tsx';
+import { BeatTrace } from '../hero/BeatTrace.tsx';
 import { EscapementAudio } from '../hero/escapementAudio.ts';
-import { RollingMoney } from '../ui/RollingMoney.tsx';
 import { Button } from '../ui/Button.tsx';
 import './homeStage.css';
 
-interface TourChapter {
-  id: string;
-  eyebrow: string;
-  title: string;
-  text: string;
-  packageId?: string;
-  telemetry?: string;
-}
-
-const CHAPTERS: readonly TourChapter[] = [
-  {
-    id: 'incoming',
-    eyebrow: '01 · Arrival',
-    title: 'How a calibre arrives at the bench',
-    text: 'Dried oils slow the balance wheel, beat error widens, and years of wrist wear scratch the sapphire dome. Scroll to walk through the complete restoration.',
-    telemetry: '-18.4 s/day · 232° · 1.8 ms',
-  },
+const CHAPTERS = [
   {
     id: 'exploded',
-    eyebrow: '02 · Movement Overhaul',
-    title: 'Stripped to the mainplate and rebuilt',
-    text: 'Every assembly separates cleanly: bridges, gear train, escapement, and jewels undergo Swiss ultrasonic cleaning before fresh Moebius lubrication.',
-    packageId: 'full_overhaul',
+    title: 'Every part, out.',
+    text: 'The movement is stripped to its mainplate, cleaned and oiled by one watchmaker.',
   },
   {
     id: 'refinishing',
-    eyebrow: '03 · Case & Sapphire',
-    title: 'Monobloc 904L bevels and AR sapphire',
-    text: 'Hand-regrained satin flanks, razor-crisp mirror anglage, and an anti-reflective domed sapphire crystal restore factory geometry without rounding edges.',
-    packageId: 'restoration',
+    title: 'Every edge, sharp.',
+    text: 'The case is refinished by hand and fitted with a new sapphire crystal.',
   },
   {
     id: 'regulated',
-    eyebrow: '04 · Chronometer Proof',
-    title: 'Regulated across five positions',
-    text: 'Tested for amplitude, beat error, and 10 ATM water resistance before leaving the atelier with a signed Chronometer Passport.',
-    packageId: 'refresh',
-    telemetry: '+0.6 s/day · 296° · 0.1 ms',
+    title: 'Every second, kept.',
+    text: 'Timed in five positions, pressure tested and returned with its passport.',
   },
-];
+] as const;
 
 interface Keyframe {
   rotY: number;
@@ -82,26 +49,7 @@ interface Keyframe {
   highlightZone: ZoneId | null;
 }
 
-const MOBILE_EDITION_LABELS: Record<WatchEditionId, string> = {
-  chrono_anthracite: '321 Anthracite',
-  chrono_rosegold_panda: '321 Rose Gold',
-  diver_abyss_blue: '300M Blue',
-  diver_emerald: '300M Emerald',
-  dress_obsidian: 'Genève Steel',
-  dress_champagne_gold: 'Genève Gold',
-};
-
 const KEYFRAMES: readonly Keyframe[] = [
-  {
-    rotY: -0.24,
-    rotX: -0.15,
-    rotZ: 0.04,
-    camZ: 6.75,
-    explode: 0.0,
-    wear: 0.92,
-    overhauled: false,
-    highlightZone: null,
-  },
   {
     rotY: -0.82,
     rotX: -0.17,
@@ -159,7 +107,6 @@ export function HomeWatchStage({
   editionId,
   onSelectEdition,
 }: HomeWatchStageProps) {
-  const { catalog } = useData();
   const [webglAvailable] = useState<boolean>(() => detectWebGL());
   const [reducedMotion] = useState<boolean>(() =>
     typeof window !== 'undefined'
@@ -203,22 +150,6 @@ export function HomeWatchStage({
     Map<THREE.MeshStandardMaterial, { color: THREE.Color; intensity: number }>
   >(new Map());
   const wakeRef = useRef<() => void>(() => {});
-
-  const chapterQuotes = useMemo(
-    () =>
-      CHAPTERS.map((ch) => {
-        if (!ch.packageId) return { chapter: ch, pkgName: null, quote: null };
-        const pkg = catalog.packages.find((p) => p.id === ch.packageId);
-        if (!pkg) return { chapter: ch, pkgName: null, quote: null };
-        const quote = calculatePackageQuote(
-          catalog,
-          pkg.id,
-          activeEdition.watchClass,
-        );
-        return { chapter: ch, pkgName: pkg.name, quote };
-      }),
-    [catalog, activeEdition.watchClass],
-  );
 
   useEffect(() => {
     const audio = new EscapementAudio();
@@ -384,7 +315,7 @@ export function HomeWatchStage({
 
     let targetTourMix = 0; // 0 = Hero interactive mode, 1 = Scroll Tour mode
     let currentTourMix = 0;
-    let targetChapterProgress = 0; // 0 .. 3 across CHAPTERS
+    let targetChapterProgress = 0; // 0 .. 2 across CHAPTERS
     let currentChapterProgress = 0;
     let inViewport = true;
     let highlightedZone: ZoneId | null = null;
@@ -594,7 +525,7 @@ export function HomeWatchStage({
 
         if (!reducedMotion) {
           const runningClean =
-            mix < 0.45 ? overhauledRef.current : currentChapterProgress > 0.45;
+            mix < 0.45 ? overhauledRef.current : true;
           if (runningClean) {
             activeRig.animated.balanceWheel.rotation.z =
               Math.sin(t * 25.13) * 0.62 * live;
@@ -752,22 +683,6 @@ export function HomeWatchStage({
     };
   }, [editionId, webglAvailable]);
 
-  const soundButton = (
-    <button
-      type="button"
-      onClick={handleToggleSound}
-      aria-pressed={soundOn}
-      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] border border-line bg-bg/80 px-2.5 py-1.5 font-mono text-[11px] text-muted hover:border-brass/60 hover:text-text"
-    >
-      {soundOn ? (
-        <Volume2 className="h-3.5 w-3.5 text-brass" aria-hidden="true" />
-      ) : (
-        <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
-      )}
-      Sound: {soundOn ? 'On' : 'Off'}
-    </button>
-  );
-
   return (
     <section
       ref={sectionRef}
@@ -809,7 +724,7 @@ export function HomeWatchStage({
           />
           </>
         ) : (
-          <div className="flex h-full w-full items-center justify-center p-8 opacity-85">
+          <div className="flex h-full w-full items-center justify-center p-8 opacity-85 lg:pl-[42%]">
             <div className="w-full max-w-3xl">
               <WatchSchematic2D
                 watchClass={activeEdition.watchClass}
@@ -841,40 +756,60 @@ export function HomeWatchStage({
 
       {/* 2. Scrolling Editorial Flow layered cleanly over the single sticky 3D canvas */}
       <div className="home-stage-flow">
-        {/* Screen 1: Interactive Hero Overlay */}
         <div
           ref={heroPanelRef}
-          className="home-hero-panel mx-auto w-full max-w-[1320px] px-4 pt-4 pb-5 sm:px-8 sm:pt-9 sm:pb-9"
+          className="home-hero-panel mx-auto w-full max-w-[1320px] px-4 pt-5 pb-6 sm:px-8 lg:pt-10 lg:pb-10"
         >
-          <div className="lg:max-w-[24rem] xl:max-w-[30rem]">
-            <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-brass">
-              <span className="hidden sm:inline">
-                Swiss Horological Restoration ·{' '}
-              </span>
-              {activeEdition.reference}
-            </p>
-            {/* Two lines are reserved so nothing jumps when the headline changes */}
-            <h1 className="mt-1.5 min-h-[2.06em] font-display text-4xl font-semibold leading-[1.03] tracking-tight text-text sm:text-5xl xl:text-6xl">
-              {overhauled ? 'Restored to chronometer grade.' : 'Restore damaged timepieces.'}
-            </h1>
-            <p className="mt-2 hidden text-base text-text/75 lg:block">
-              Sapphire replacement, mechanical overhaul, 904L refinishing
-            </p>
-            <div className="mt-6 hidden flex-wrap items-end gap-2.5 lg:flex">
-              <TimegrapherHud
+          {/* Two lines in both states, so nothing jumps when the headline changes */}
+          <h1 className="font-display text-[3.25rem] font-medium leading-[0.92] tracking-[-0.02em] text-text sm:text-7xl lg:mt-auto xl:text-[6.75rem]">
+            {overhauled ? 'Restored' : 'Worn'}
+            <br />
+            {overhauled ? 'by hand.' : 'by time.'}
+          </h1>
+
+          <div className="mt-auto lg:mt-8 lg:mb-auto lg:max-w-[24rem]">
+            <div className="home-beat">
+              <BeatTrace
                 overhauled={overhauled}
                 reducedMotion={reducedMotion}
                 paused={heroHidden}
               />
-              {soundButton}
+            </div>
+            <p
+              aria-live="polite"
+              className="mt-4 max-w-[34ch] text-base leading-relaxed text-text/80 lg:mt-6 lg:min-h-[3.25em]"
+            >
+              {overhauled
+                ? 'New sapphire, sharp edges, a steady beat. Yours can look like this too.'
+                : 'Cracked sapphire, dented case, uneven beat. One click shows what we do about it.'}
+            </p>
+
+            <div className="mt-5 flex items-center gap-7 lg:mt-8">
+              <Button
+                variant={overhauled ? 'secondary' : 'primary'}
+                className="h-12 min-w-36 whitespace-nowrap px-6"
+                onClick={handleToggleOverhaul}
+              >
+                {overhauled ? 'Show damage' : 'Restore it'}
+              </Button>
+              <Link
+                to={`/book?class=${activeEdition.watchClass}&edition=${activeEdition.id}`}
+                className="group inline-flex h-12 items-center gap-2 whitespace-nowrap text-sm font-medium text-text transition-colors hover:text-brass"
+              >
+                Book a repair
+                <ArrowRight
+                  className="h-4 w-4 transition-[translate] duration-200 group-hover:translate-x-1"
+                  aria-hidden="true"
+                />
+              </Link>
             </div>
           </div>
 
-          <div className="lg:max-w-[24rem] xl:max-w-[30rem]">
+          <div className="mt-4 flex items-center gap-1 lg:mt-0">
             <div
               role="group"
-              aria-label="Select 3D watch reference"
-              className="home-edition-row"
+              aria-label="Choose a watch"
+              className="-ml-2 flex"
             >
               {WATCH_EDITIONS.map((ed) => {
                 const active = ed.id === editionId;
@@ -882,165 +817,77 @@ export function HomeWatchStage({
                   <button
                     key={ed.id}
                     type="button"
+                    aria-label={ed.name}
                     aria-pressed={active}
+                    title={ed.name}
                     onClick={() => onSelectEdition(ed.id)}
-                    className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-[6px] border px-2.5 py-1.5 text-[11px] font-medium transition-colors ${
-                      active
-                        ? 'border-brass bg-brass text-bg'
-                        : 'border-line bg-bg/80 text-muted hover:border-brass/50 hover:text-text'
-                    }`}
+                    className="grid h-9 w-[1.875rem] cursor-pointer place-items-center rounded-full"
                   >
                     <span
-                      className="h-2 w-2 rounded-full border border-white/30"
+                      className={`h-3.5 w-3.5 rounded-full border border-white/30 outline-offset-[3px] transition-[outline-color] ${
+                        active
+                          ? 'outline outline-1 outline-brass'
+                          : 'outline outline-1 outline-transparent'
+                      }`}
                       style={{ backgroundColor: ed.swatchHex }}
                       aria-hidden="true"
                     />
-                    <span className="hidden sm:inline">{ed.name}</span>
-                    <span className="sm:hidden">
-                      {MOBILE_EDITION_LABELS[ed.id]}
-                    </span>
                   </button>
                 );
               })}
             </div>
-
-            <div className="mt-3 flex items-center justify-between gap-3 lg:hidden">
-              <p className="font-mono text-[11px] tabular-nums text-muted">
-                <span
-                  className={
-                    overhauled ? 'text-status-ready' : 'text-status-cancelled'
-                  }
-                >
-                  {overhauled ? '+0.6 s/day' : '-18.4 s/day'}
-                </span>{' '}
-                · {overhauled ? '296°' : '232°'} ·{' '}
-                {overhauled ? '0.1 ms' : '1.8 ms'}
-              </p>
-              {soundButton}
-            </div>
-
-            <p
-              aria-live="polite"
-              className="mt-3 text-sm text-text/85 lg:min-h-[4.5em] lg:text-base"
+            <span className="ml-2 truncate text-xs text-muted">
+              {activeEdition.name}
+            </span>
+            <button
+              type="button"
+              onClick={handleToggleSound}
+              aria-pressed={soundOn}
+              aria-label="Ticking sound"
+              title={soundOn ? 'Sound on' : 'Sound off'}
+              className={`ml-auto grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-full transition-colors hover:text-text lg:ml-2 ${
+                soundOn ? 'text-brass' : 'text-muted'
+              }`}
             >
-              {overhauled
-                ? 'New sapphire fitted, case bevels re-grained, balance locked at +0.6 s/day. Drag to inspect.'
-                : 'Fractured sapphire, dented case, off-beat escapement. Drag to rotate it, then perform the overhaul.'}
-            </p>
-
-            <div className="mt-3 grid grid-cols-2 gap-2.5 sm:flex sm:gap-3 lg:mt-4">
-              <Button
-                variant={overhauled ? 'secondary' : 'primary'}
-                className="h-12 whitespace-nowrap px-3 sm:min-w-48 sm:px-6"
-                onClick={handleToggleOverhaul}
-              >
-                {overhauled ? (
-                  <>
-                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
-                    Show Damage
-                  </>
-                ) : (
-                  <>
-                    <Sparkles
-                      className="hidden h-4 w-4 sm:block"
-                      aria-hidden="true"
-                    />
-                    Perform Overhaul
-                  </>
-                )}
-              </Button>
-
-              <Link
-                to={`/book?class=${activeEdition.watchClass}&edition=${activeEdition.id}`}
-                className="contents"
-              >
-                <Button
-                  variant={overhauled ? 'primary' : 'secondary'}
-                  className="h-12 px-3 sm:min-w-44 sm:px-6"
-                >
-                  Book Service
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </Link>
-            </div>
+              {soundOn ? (
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
           </div>
         </div>
 
-        {/* Screens 2–5: 4-Chapter Interactive 3D Restoration Walkthrough */}
+        {/* The copy stays put and cross-fades while empty steps scroll the watch through its poses */}
         {webglAvailable && (
-          <div className="home-tour-list mx-auto w-full max-w-[1320px] px-4 sm:px-8">
-            {chapterQuotes.map(({ chapter, pkgName, quote }, idx) => {
-              const isActive = idx === activeChapter;
-              return (
+          <div className="home-tour">
+            <div className="home-tour-copy">
+              {CHAPTERS.map((chapter, idx) => (
+                <div
+                  key={chapter.id}
+                  className="home-tour-card mx-auto w-full max-w-[1320px] px-4 sm:px-8"
+                  data-active={idx === activeChapter}
+                >
+                  <h2 className="font-display text-5xl font-medium leading-[0.95] tracking-tight text-text lg:max-w-[6ch] lg:text-7xl xl:text-8xl">
+                    {chapter.title}
+                  </h2>
+                  <p className="mt-4 max-w-[34ch] text-base leading-relaxed text-pretty text-text/75 lg:mt-7 lg:max-w-[28ch]">
+                    {chapter.text}
+                  </p>
+                </div>
+              ))}
+            </div>
+            <div className="home-tour-steps" aria-hidden="true">
+              {CHAPTERS.map((chapter, idx) => (
                 <div
                   key={chapter.id}
                   ref={(el) => {
                     chapterRefs.current[idx] = el;
                   }}
                   className="home-tour-step"
-                >
-                  <div
-                    className={`home-tour-card transition-opacity duration-300 ${
-                      isActive ? 'opacity-100' : 'opacity-45'
-                    }`}
-                  >
-                    <p className="font-mono text-xs uppercase tracking-[0.18em] text-brass">
-                      {chapter.eyebrow}
-                    </p>
-                    <h2 className="mt-2.5 font-display text-3xl font-semibold leading-[1.08] text-text sm:text-5xl">
-                      {chapter.title}
-                    </h2>
-                    <p className="mt-3.5 max-w-[42ch] text-sm leading-relaxed text-text/80 sm:text-base">
-                      {chapter.text}
-                    </p>
-
-                    {chapter.telemetry && (
-                      <p className="mt-4 inline-flex items-center gap-2 font-mono text-xs text-muted tabular-nums">
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            idx === 0
-                              ? 'bg-status-cancelled'
-                              : 'bg-status-ready'
-                          }`}
-                        />
-                        {chapter.telemetry}
-                      </p>
-                    )}
-
-                    {pkgName && quote && (
-                      <div className="mt-5 border-t border-white/[0.08] pt-4">
-                        <p className="text-xs uppercase tracking-wider text-muted">
-                          {pkgName}
-                        </p>
-                        <p className="mt-1 flex items-baseline gap-2.5">
-                          <RollingMoney
-                            value={quote.total}
-                            className="text-2xl font-medium text-text"
-                          />
-                          <span className="font-mono text-xs text-muted">
-                            {activeEdition.name} ·{' '}
-                            {formatDuration(quote.totalMinutes)}
-                          </span>
-                        </p>
-                        <div className="mt-4">
-                          <Link
-                            to={`/book?class=${activeEdition.watchClass}&edition=${activeEdition.id}&package=${chapter.packageId}`}
-                          >
-                            <Button variant="primary" className="h-11 px-5">
-                              Book with {pkgName}
-                              <ArrowRight
-                                className="h-4 w-4"
-                                aria-hidden="true"
-                              />
-                            </Button>
-                          </Link>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                />
+              ))}
+            </div>
           </div>
         )}
       </div>

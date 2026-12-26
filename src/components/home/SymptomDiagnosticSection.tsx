@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router';
 import { ArrowRight, Check, Gauge, ShieldCheck, Wrench } from 'lucide-react';
 import { useData } from '../../data/DataContext.tsx';
 import { calculateQuote, encodeSelectionsParam } from '../../domain/price.ts';
@@ -135,6 +135,18 @@ export function SymptomDiagnosticSection({
   editionName,
 }: SymptomDiagnosticSectionProps) {
   const { catalog } = useData();
+  const { hash } = useLocation();
+  const sectionRef = useRef<HTMLElement>(null);
+
+  // The router does not scroll to anchors, and the layout resets the scroll on every page change
+  useEffect(() => {
+    if (hash !== '#symptoms') return;
+    const id = window.requestAnimationFrame(() =>
+      sectionRef.current?.scrollIntoView({ block: 'start' }),
+    );
+    return () => window.cancelAnimationFrame(id);
+  }, [hash]);
+
   const [selectedIds, setSelectedIds] = useState<string[]>([
     'slow_fast',
     'scratched_crystal',
@@ -213,10 +225,12 @@ export function SymptomDiagnosticSection({
 
   return (
     <section
+      ref={sectionRef}
+      id="symptoms"
       aria-labelledby="diagnostic-heading"
-      className="border-t border-line bg-surface/55"
+      className="scroll-mt-24 border-t border-line"
     >
-      <div className="mx-auto max-w-[1320px] px-4 py-20 sm:px-8 sm:py-28">
+      <div className="py-14 sm:py-20">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-brass">
@@ -236,12 +250,6 @@ export function SymptomDiagnosticSection({
             </p>
           </div>
 
-          <Link
-            to="/services"
-            className="font-mono text-xs text-brass hover:underline self-start lg:self-auto"
-          >
-            Browse full 8-operation service catalog →
-          </Link>
         </div>
 
         <div className="mt-10 grid gap-8 lg:grid-cols-[7fr_5fr] lg:gap-12">
