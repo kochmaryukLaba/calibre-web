@@ -264,6 +264,9 @@ export function Header() {
             <NavLink to="/workshop" end className={workshopTabClass}>
               Orders
             </NavLink>
+            <NavLink to="/workshop/schedule" className={workshopTabClass}>
+              Schedule
+            </NavLink>
             <NavLink to="/workshop/overview" className={workshopTabClass}>
               Overview
             </NavLink>

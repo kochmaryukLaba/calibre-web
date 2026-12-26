@@ -22,6 +22,11 @@ const WorkshopOverviewPage = lazy(() =>
     default: m.WorkshopOverviewPage,
   })),
 );
+const WorkshopSchedulePage = lazy(() =>
+  import('./pages/WorkshopSchedulePage.tsx').then((m) => ({
+    default: m.WorkshopSchedulePage,
+  })),
+);
 const WorkshopClientsPage = lazy(() =>
   import('./pages/WorkshopClientsPage.tsx').then((m) => ({
     default: m.WorkshopClientsPage,
@@ -59,7 +64,7 @@ function RouteFallback() {
 export function App() {
   return (
     <DataProvider>
-      <BrowserRouter>
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <Suspense fallback={<RouteFallback />}>
           <Routes>
             <Route element={<AppLayout />}>
@@ -80,6 +85,10 @@ export function App() {
               <Route
                 path="/workshop/overview"
                 element={<WorkshopOverviewPage />}
+              />
+              <Route
+                path="/workshop/schedule"
+                element={<WorkshopSchedulePage />}
               />
               <Route
                 path="/workshop/clients"
