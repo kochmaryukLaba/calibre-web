@@ -395,16 +395,16 @@ export function TrackOrderPage() {
                 </dd>
               </div>
               <div>
-                <dt className="text-muted">Warranty Coverage</dt>
+                <dt className="text-muted">Warranty</dt>
                 <dd className="mt-1 flex items-center gap-1.5 font-medium text-text">
                   <ShieldCheck
                     className="h-3.5 w-3.5 text-status-ready"
                     aria-hidden="true"
                   />
-                  24-Month Atelier Guarantee
+                  24 months from delivery
                 </dd>
                 <dd className="mt-0.5 text-[11px] text-muted">
-                  Covers all serviced assemblies &amp; seals
+                  Timing, lubrication and replaced gaskets
                 </dd>
               </div>
             </dl>
@@ -423,14 +423,15 @@ export function TrackOrderPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-semibold text-text">
-                    Intake Case &amp; Crystal Inspection Map
+                    Condition on arrival
                   </h3>
                   <p className="text-xs text-muted">
-                    Micro-defects recorded under 10× optics upon arrival.
+                    Every mark is noted before the case is opened.
                   </p>
                 </div>
-                <span className="rounded-[6px] border border-line bg-raised px-2.5 py-1 font-mono text-xs text-muted tabular-nums">
-                  {matchedOrder.intakeMarks.length} mark(s)
+                <span className="shrink-0 whitespace-nowrap rounded-[6px] border border-line bg-raised px-2.5 py-1 font-mono text-xs text-muted tabular-nums">
+                  {matchedOrder.intakeMarks.length}{' '}
+                  {matchedOrder.intakeMarks.length === 1 ? 'mark' : 'marks'}
                 </span>
               </div>
 
@@ -442,7 +443,7 @@ export function TrackOrderPage() {
 
               {matchedOrder.intakeMarks.length === 0 ? (
                 <p className="text-xs text-muted">
-                  No external case or crystal defects logged during intake.
+                  No marks on the case or crystal.
                 </p>
               ) : (
                 <ol className="space-y-1.5 text-xs">
@@ -469,7 +470,7 @@ export function TrackOrderPage() {
             {/* Right: Before/After Timegrapher Telemetry + Itemized Statement */}
             <div className="space-y-6">
               <Panel className="p-5 space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex items-start justify-between gap-3">
                   <div>
                     <h3 className="text-sm font-semibold text-text">
                       Timing Test
@@ -479,19 +480,19 @@ export function TrackOrderPage() {
                     </p>
                   </div>
                   {afterTiming ? (
-                    <span className="font-mono text-xs text-status-ready">
+                    <span className="shrink-0 font-mono text-xs text-status-ready">
                       Final test logged
                     </span>
                   ) : (
-                    <span className="font-mono text-xs text-brass">
-                      Awaiting final test
+                    <span className="shrink-0 font-mono text-xs text-brass">
+                      Test pending
                     </span>
                   )}
                 </div>
 
                 <div className="overflow-x-auto">
                   <table className="w-full text-left font-mono text-xs tabular-nums">
-                    <thead className="border-b border-line text-[11px] uppercase tracking-wider text-muted">
+                    <thead className="border-b border-line text-[11px] uppercase text-muted sm:tracking-wider">
                       <tr>
                         <th className="py-2 pr-3">Stage</th>
                         <th className="py-2 px-2">Rate</th>
@@ -503,7 +504,7 @@ export function TrackOrderPage() {
                     <tbody className="divide-y divide-line/60">
                       <tr>
                         <td className="py-2.5 pr-3 text-muted">
-                          Before Service
+                          Before
                         </td>
                         <td className="py-2.5 px-2 text-status-cancelled">
                           {beforeTiming
@@ -526,12 +527,14 @@ export function TrackOrderPage() {
                       </tr>
                       <tr>
                         <td className="py-2.5 pr-3 text-brass font-medium">
-                          After Service
+                          After
                         </td>
-                        <td className="py-2.5 px-2 text-status-ready font-semibold">
+                        <td
+                          className={`px-2 py-2.5 ${afterTiming ? 'font-semibold text-status-ready' : 'text-muted'}`}
+                        >
                           {afterTiming
                             ? formatRateSpd(afterTiming.rateSpd)
-                            : 'In progress'}
+                            : 'Pending'}
                         </td>
                         <td className="py-2.5 px-2 text-text">
                           {afterTiming ? `${afterTiming.amplitudeDeg}°` : '—'}

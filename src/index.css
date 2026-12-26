@@ -73,10 +73,32 @@
     margin: 12mm;
   }
 
+  /* Paper palette: every token flips, so text, tables and the schematic stay readable */
+  :root {
+    --color-bg: #ffffff;
+    --color-surface: #ffffff;
+    --color-raised: #f4f2ed;
+    --color-line: #d8d5ce;
+    --color-text: #111318;
+    --color-muted: #555b66;
+    --color-brass: #7d5f28;
+    --color-brass-soft: #f7f2e6;
+    --color-status-ready: #1f7a45;
+    --color-status-cancelled: #b3261e;
+  }
+
   html,
-  body {
+  body,
+  #root,
+  #root > div {
+    min-height: 0 !important;
     background: #ffffff !important;
     color: #111318 !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
   }
 
   header,
@@ -86,14 +108,14 @@
   }
 
   .passport-sheet {
-    border: 1.5px solid #9c7a3c !important;
-    background: #ffffff !important;
-    color: #111318 !important;
+    border: 0 !important;
+    padding: 2px !important;
     box-shadow: none !important;
     break-inside: avoid;
   }
 
   .passport-sheet * {
     border-color: #d8d5ce !important;
+    print-color-adjust: exact;
   }
 }

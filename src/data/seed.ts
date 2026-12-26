@@ -295,6 +295,10 @@ const SEED_SPECS: readonly SeedSpec[] = [
       { serviceId: 'dial_restore', zoneId: 'dial' },
       { serviceId: 'pressure_test', zoneId: null },
     ],
+    timing: [
+      { stage: 'before', rateSpd: -14.7, amplitudeDeg: 238, beatErrorMs: 1.4, waterAtm: 3 },
+      { stage: 'after', rateSpd: 0.9, amplitudeDeg: 298, beatErrorMs: 0.1, waterAtm: 30 },
+    ],
   },
   {
     id: 'bk-1032',
@@ -321,6 +325,10 @@ const SEED_SPECS: readonly SeedSpec[] = [
       { serviceId: 'pressure_test', zoneId: null },
       { serviceId: 'ultrasonic', zoneId: null },
     ],
+    timing: [
+      { stage: 'before', rateSpd: -9.6, amplitudeDeg: 251, beatErrorMs: 1.2, waterAtm: 5 },
+      { stage: 'after', rateSpd: 1.2, amplitudeDeg: 294, beatErrorMs: 0.2, waterAtm: 10 },
+    ],
   },
   {
     id: 'bk-1033',
@@ -345,6 +353,10 @@ const SEED_SPECS: readonly SeedSpec[] = [
       { serviceId: 'regulation', zoneId: 'movement' },
       { serviceId: 'pressure_test', zoneId: null },
       { serviceId: 'ultrasonic', zoneId: null },
+    ],
+    timing: [
+      { stage: 'before', rateSpd: 16.3, amplitudeDeg: 262, beatErrorMs: 0.8, waterAtm: 3 },
+      { stage: 'after', rateSpd: 0.8, amplitudeDeg: 288, beatErrorMs: 0.2, waterAtm: 5 },
     ],
   },
 

@@ -746,7 +746,7 @@ export function BookPage() {
                         In-studio drop-off
                       </div>
                       <div className="mt-0.5 text-xs text-muted">
-                        Personal bench intake &amp; live loupe inspection
+                        A watchmaker checks the watch with you
                       </div>
                     </div>
                   </button>
@@ -938,7 +938,7 @@ export function BookPage() {
                 </label>
               </Panel>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
                 <Button variant="secondary" onClick={() => goToStep(2)}>
                   <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   Back to Schedule
@@ -948,7 +948,7 @@ export function BookPage() {
                   variant="primary"
                   disabled={submitting || !selectedSlot}
                 >
-                  {submitting ? 'Confirming…' : 'Confirm Service Booking'}
+                  {submitting ? 'Confirming…' : 'Confirm Booking'}
                   <Check className="h-4 w-4" aria-hidden="true" />
                 </Button>
               </div>

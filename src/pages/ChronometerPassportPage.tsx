@@ -15,8 +15,8 @@ import {
   formatDuration,
   formatRateSpd,
   formatUtcDate,
-  formatUtcDateTime,
 } from '../domain/format.ts';
+import { meetsTimingTarget, warrantyUntil } from '../domain/passport.ts';
 import { WatchSchematic2D } from '../components/watch/WatchSchematic2D.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { Button, LinkButton } from '../components/ui/Button.tsx';
@@ -60,15 +60,15 @@ export function ChronometerPassportPage() {
     catalog.watchClasses.find((w) => w.id === order.watch.watchClass) ??
     catalog.watchClasses[0];
 
-  const withinTolerance =
-    after !== undefined &&
-    Math.abs(after.rateSpd) <= 5 &&
-    after.beatErrorMs <= 0.6;
+  const withinTolerance = after !== undefined && meetsTimingTarget(after);
+  const warrantyEnd = warrantyUntil(order);
+  const delivered = order.status === 'delivered';
+  const cancelled = order.status === 'cancelled';
+  const pending = 'px-2.5 py-2.5 font-normal text-muted sm:px-4';
 
-  const rateDelta =
-    before && after
-      ? Math.abs(before.rateSpd) - Math.abs(after.rateSpd)
-      : null;
+  const noReading = delivered || cancelled ? 'Not tested' : 'Pending';
+
+  const rateDelta = before && after ? after.rateSpd - before.rateSpd : null;
   const ampDelta =
     before && after ? after.amplitudeDeg - before.amplitudeDeg : null;
 
@@ -129,7 +129,7 @@ export function ChronometerPassportPage() {
       {/* Printable service passport */}
       <article
         aria-label="Chronometer Service Passport"
-        className="passport-sheet relative overflow-hidden rounded-[12px] border border-brass/55 bg-surface p-6 sm:p-10 shadow-2xl space-y-8"
+        className="passport-sheet relative overflow-hidden rounded-[12px] border border-brass/55 bg-surface p-6 sm:p-10 shadow-2xl space-y-8 print:space-y-5"
       >
         {/* Top Masthead */}
         <div className="flex flex-col gap-4 border-b border-brass/30 pb-6 sm:flex-row sm:items-start sm:justify-between">
@@ -142,11 +142,13 @@ export function ChronometerPassportPage() {
                 Demo Project
               </span>
             </div>
-            <h1 className="mt-2 font-display text-3xl font-semibold text-text sm:text-4xl">
+            <h1 className="mt-2 font-display text-3xl font-semibold text-text sm:text-4xl print:text-3xl">
               Chronometer Service Passport
             </h1>
             <p className="mt-1 font-mono text-xs text-muted">
-              Work done, timing in five positions and warranty
+              {delivered
+                ? 'Work done, timing in five positions and warranty'
+                : 'Draft. It is completed when the watch goes back to its owner.'}
             </p>
           </div>
 
@@ -164,8 +166,9 @@ export function ChronometerPassportPage() {
               </span>
             </div>
             <div className="text-muted tabular-nums">
-              {order.deliveredAt ? 'Issued' : 'Expected'}:{' '}
-              {formatUtcDate(order.deliveredAt ?? order.endsAt)}
+              {cancelled
+                ? 'Not issued'
+                : `${order.deliveredAt ? 'Issued' : 'Expected'}: ${formatUtcDate(order.deliveredAt ?? order.endsAt)}`}
             </div>
           </div>
         </div>
@@ -228,8 +231,12 @@ export function ChronometerPassportPage() {
             ) : (
               <span className="font-mono text-[11px] text-muted">
                 {after
-                  ? 'Regulated'
-                  : 'Final test pending'}
+                  ? 'Outside the target'
+                  : cancelled
+                    ? 'Not tested'
+                    : delivered
+                      ? 'No test recorded'
+                      : 'Final test pending'}
               </span>
             )}
           </div>
@@ -238,87 +245,87 @@ export function ChronometerPassportPage() {
             <table className="w-full text-left font-mono text-xs tabular-nums">
               <thead className="border-b border-line bg-raised/60 text-[11px] uppercase tracking-wider text-muted">
                 <tr>
-                  <th className="px-4 py-2.5">Parameter</th>
-                  <th className="px-4 py-2.5">On arrival</th>
-                  <th className="px-4 py-2.5">After Service</th>
-                  <th className="px-4 py-2.5">Change</th>
-                  <th className="px-4 py-2.5 text-right">Target</th>
+                  <th className="px-2.5 py-2.5 sm:px-4">Parameter</th>
+                  <th className="px-2.5 py-2.5 sm:px-4">On arrival</th>
+                  <th className="px-2.5 py-2.5 sm:px-4">After Service</th>
+                  <th className="hidden px-4 py-2.5 sm:table-cell">Change</th>
+                  <th className="px-2.5 py-2.5 sm:px-4 text-right">Target</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line/70">
                 <tr>
-                  <td className="px-4 py-2.5 font-sans font-medium text-text">
+                  <td className="px-2.5 py-2.5 sm:px-4 font-sans font-medium text-text">
                     Mean Daily Rate
                   </td>
-                  <td className="px-4 py-2.5 text-status-cancelled">
+                  <td className="px-2.5 py-2.5 sm:px-4 text-status-cancelled">
                     {before ? formatRateSpd(before.rateSpd) : 'Not logged'}
                   </td>
-                  <td className="px-4 py-2.5 font-semibold text-status-ready">
-                    {after ? formatRateSpd(after.rateSpd) : 'Pending'}
+                  <td className={after ? 'px-2.5 py-2.5 font-semibold text-status-ready sm:px-4' : pending}>
+                    {after ? formatRateSpd(after.rateSpd) : noReading}
                   </td>
-                  <td className="px-4 py-2.5 text-brass">
+                  <td className="hidden px-4 py-2.5 text-brass sm:table-cell">
                     {rateDelta !== null
-                      ? `${rateDelta >= 0 ? '-' : '+'}${Math.abs(rateDelta).toFixed(1)} s/day`
+                      ? `${rateDelta >= 0 ? '+' : ''}${rateDelta.toFixed(1)} s/day`
                       : '—'}
                   </td>
-                  <td className="px-4 py-2.5 text-right text-muted">
+                  <td className="px-2.5 py-2.5 sm:px-4 text-right text-muted">
                     -4.0 to +6.0 s/day
                   </td>
                 </tr>
                 <tr>
-                  <td className="px-4 py-2.5 font-sans font-medium text-text">
+                  <td className="px-2.5 py-2.5 sm:px-4 font-sans font-medium text-text">
                     Balance Amplitude
                   </td>
-                  <td className="px-4 py-2.5 text-muted">
+                  <td className="px-2.5 py-2.5 sm:px-4 text-muted">
                     {before ? `${before.amplitudeDeg}°` : '—'}
                   </td>
-                  <td className="px-4 py-2.5 font-semibold text-text">
-                    {after ? `${after.amplitudeDeg}°` : 'Pending'}
+                  <td className={after ? 'px-2.5 py-2.5 font-semibold text-text sm:px-4' : pending}>
+                    {after ? `${after.amplitudeDeg}°` : noReading}
                   </td>
-                  <td className="px-4 py-2.5 text-brass">
+                  <td className="hidden px-4 py-2.5 text-brass sm:table-cell">
                     {ampDelta !== null
                       ? `${ampDelta >= 0 ? '+' : ''}${ampDelta}° arc`
                       : '—'}
                   </td>
-                  <td className="px-4 py-2.5 text-right text-muted">
+                  <td className="px-2.5 py-2.5 sm:px-4 text-right text-muted">
                     270° – 315°
                   </td>
                 </tr>
                 <tr>
-                  <td className="px-4 py-2.5 font-sans font-medium text-text">
+                  <td className="px-2.5 py-2.5 sm:px-4 font-sans font-medium text-text">
                     Beat Error
                   </td>
-                  <td className="px-4 py-2.5 text-muted">
+                  <td className="px-2.5 py-2.5 sm:px-4 text-muted">
                     {before ? `${before.beatErrorMs.toFixed(1)} ms` : '—'}
                   </td>
-                  <td className="px-4 py-2.5 font-semibold text-text">
-                    {after ? `${after.beatErrorMs.toFixed(1)} ms` : 'Pending'}
+                  <td className={after ? 'px-2.5 py-2.5 font-semibold text-text sm:px-4' : pending}>
+                    {after ? `${after.beatErrorMs.toFixed(1)} ms` : noReading}
                   </td>
-                  <td className="px-4 py-2.5 text-brass">
+                  <td className="hidden px-4 py-2.5 text-brass sm:table-cell">
                     {before && after
                       ? `${(after.beatErrorMs - before.beatErrorMs).toFixed(1)} ms`
                       : '—'}
                   </td>
-                  <td className="px-4 py-2.5 text-right text-muted">
+                  <td className="px-2.5 py-2.5 sm:px-4 text-right text-muted">
                     ≤ 0.6 ms
                   </td>
                 </tr>
                 <tr>
-                  <td className="px-4 py-2.5 font-sans font-medium text-text">
+                  <td className="px-2.5 py-2.5 sm:px-4 font-sans font-medium text-text">
                     Static Pressure Test
                   </td>
-                  <td className="px-4 py-2.5 text-muted">
+                  <td className="px-2.5 py-2.5 sm:px-4 text-muted">
                     {before ? `${before.waterAtm} ATM` : '—'}
                   </td>
-                  <td className="px-4 py-2.5 font-semibold text-brass">
-                    {after ? `${after.waterAtm} ATM` : 'Pending'}
+                  <td className={after ? 'px-2.5 py-2.5 font-semibold text-brass sm:px-4' : pending}>
+                    {after ? `${after.waterAtm} ATM` : noReading}
                   </td>
-                  <td className="px-4 py-2.5 text-status-ready">
+                  <td className="hidden px-4 py-2.5 text-status-ready sm:table-cell">
                     {after && after.waterAtm >= 5
-                      ? 'Dry & Wet Sealed'
+                      ? 'Passed'
                       : '—'}
                   </td>
-                  <td className="px-4 py-2.5 text-right text-muted">
+                  <td className="px-2.5 py-2.5 sm:px-4 text-right text-muted">
                     ≥ 5 ATM (50m)
                   </td>
                 </tr>
@@ -328,7 +335,7 @@ export function ChronometerPassportPage() {
         </div>
 
         {/* Section 3: Technical Assembly Map & Completed Scope */}
-        <div className="grid gap-6 md:grid-cols-2">
+        <div className="grid gap-6 md:grid-cols-2 print:grid-cols-2">
           <div className="space-y-2.5">
             <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.15em] text-brass">
               02 · Condition on arrival
@@ -354,18 +361,18 @@ export function ChronometerPassportPage() {
           <div className="flex flex-col justify-between space-y-4">
             <div className="space-y-2.5">
               <h2 className="font-mono text-xs font-semibold uppercase tracking-[0.15em] text-brass">
-                03 · Work done
+                03 · {delivered ? 'Work done' : 'Agreed work'}
               </h2>
               <ul className="divide-y divide-line rounded-[8px] border border-line bg-bg/55 px-4 py-1 text-xs">
                 {order.items.map((item) => (
                   <li
                     key={item.id}
-                    className="flex items-center justify-between py-2.5"
+                    className="flex items-center justify-between gap-3 py-2.5"
                   >
                     <span className="font-medium text-text">
                       {item.serviceName}
                     </span>
-                    <span className="font-mono text-muted tabular-nums">
+                    <span className="shrink-0 font-mono text-muted tabular-nums">
                       {formatCurrency(item.price)} ·{' '}
                       {formatDuration(item.minutes)}
                     </span>
@@ -394,27 +401,35 @@ export function ChronometerPassportPage() {
                   <div className="font-semibold text-text">
                     24-month service warranty
                   </div>
-                  <p className="mt-0.5 text-muted leading-relaxed">
-                    Valid through{' '}
-                    <span className="font-mono text-text">
-                      {formatUtcDateTime(
-                        new Date(
-                          new Date(order.endsAt).getTime() +
-                            730 * 86_400_000,
-                        ).toISOString(),
-                      )}
-                    </span>
-                    . Covers timing, lubrication,
-                    and replaced gaskets under normal wear.
+                  <p className="mt-0.5 leading-relaxed text-muted">
+                    {warrantyEnd ? (
+                      <>
+                        Valid through{' '}
+                        <span className="font-mono text-text">
+                          {formatUtcDate(warrantyEnd)}
+                        </span>
+                        .{' '}
+                      </>
+                    ) : cancelled ? (
+                      'This order was cancelled, so there is no warranty. '
+                    ) : (
+                      'Starts on the day you get the watch back. '
+                    )}
+                    {!cancelled &&
+                      'Covers timing, lubrication and replaced gaskets under normal wear.'}
                   </p>
                 </div>
               </div>
 
               <div className="flex items-end justify-between border-t border-brass/25 pt-3">
                 <div>
-                  <div className="font-display text-xl italic text-brass">
-                    {order.watchmaker.name}
-                  </div>
+                  {delivered ? (
+                    <div className="whitespace-nowrap font-display text-xl italic text-brass">
+                      {order.watchmaker.name}
+                    </div>
+                  ) : (
+                    <div className="text-xs text-muted">Not signed yet</div>
+                  )}
                   <div className="font-mono text-[11px] uppercase tracking-wider text-muted">
                     Watchmaker
                   </div>
