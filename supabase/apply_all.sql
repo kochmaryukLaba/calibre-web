@@ -61,7 +61,7 @@ INSERT INTO public.services (id, name, short_description, scope, zones, base_pri
   ('bezel_service', 'Bezel & Crown Service', 'Click-spring alignment, crown tube inspection & tactile torque calibration.', 'zone', ARRAY['bezel'], 120, 50, 120),
   ('dial_restore', 'Dial Cleaning & Lume Relume', 'Dust removal, hand alignment & fresh luminous paint.', 'zone', ARRAY['dial'], 140, 80, 150),
   ('case_polish', 'Case & Bracelet Refinishing', 'Factory satin brushing & mirror chamfer restoration preserving sharp edges.', 'zone', ARRAY['case_bracelet'], 160, 90, 150),
-  ('pressure_test', 'Gaskets & 10 ATM Pressure Test', 'Full Viton gasket kit replacement with dry & wet pressure certification.', 'watch', '{}', 85, 40, 85),
+  ('pressure_test', 'Gaskets & 10 ATM Pressure Test', 'Full rubber gasket kit replacement with dry & wet pressure certification.', 'watch', '{}', 85, 40, 85),
   ('ultrasonic', 'Ultrasonic Case & Bracelet Wash', 'Deep ultrasonic bath for bracelet links, clasp & case exterior.', 'watch', '{}', 65, 30, 65);
 
 INSERT INTO public.watchmakers (id, name, title) VALUES
