@@ -1,0 +1,58 @@
+# Calibre Studio
+
+A watch service studio in the browser: clients take a mechanical watch apart in 3D, pick the work, book a watchmaker and follow the order. The workshop runs the same orders from its own CRM.
+
+**[Open the live demo](https://kochmaryuklaba.github.io/calibre-web/)**
+
+> Demo project. The studio, its clients and all orders are fictional. The live demo keeps its data in your browser; `Demo → Reset demo` restores it.
+
+![Home page with an interactive 3D chronograph](docs/home.jpg)
+
+## Try it in a minute
+
+1. [Book a service](https://kochmaryuklaba.github.io/calibre-web/book): take the case apart, choose the work, pick a free time.
+2. [Track order CS-1035](https://kochmaryuklaba.github.io/calibre-web/track): approve or decline the extra work the watchmaker proposes.
+3. [Service history](https://kochmaryuklaba.github.io/calibre-web/history?serial=DX-7741%202905): five years of one watch, with its daily rate and next service date.
+4. [Workshop](https://kochmaryuklaba.github.io/calibre-web/workshop): move orders across the board, then open the schedule and the overview.
+
+![Watchmaker schedule for the next seven days](docs/schedule.jpg)
+
+## What is inside
+
+**For clients**
+- 3D watches in three classes and six editions, with an exploded view and a 2D fallback
+- Three-step booking with live price, bench time and free slots
+- Order tracker with work approval, rescheduling and cancelling
+- Service history by serial number and a printable service passport
+
+**For the workshop**
+- Kanban board and order card with intake marks and timegrapher readings
+- Watchmaker schedule by day and week
+- Revenue and workload overview, client list, CSV export
+
+## How it works
+
+- **One rule set, two data sources.** The interface talks to a `DataSource`. `LocalSource` keeps everything in the browser and syncs open tabs; `SupabaseSource` uses Postgres. If the cloud does not answer within 4 seconds, the site starts on local data.
+- **The client never sets the price.** In cloud mode price, duration and completion time are computed by SQL functions, and row level security separates demo sessions.
+- **Money is whole US dollars and time is UTC**, so results do not depend on the visitor's computer.
+- **3D renders only when something moves**, and `prefers-reduced-motion` is respected.
+
+Stack: React 19, TypeScript, Vite, Tailwind CSS 4, Three.js, Recharts, dnd-kit, Supabase, Vitest, PGlite.
+
+## Run it locally
+
+Requires Node.js 24.
+
+```bash
+npm ci
+npm run dev
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Business rules, local data source and SQL migrations (in PGlite) |
+| `npm run typecheck` | TypeScript check |
+| `npm run lint` | ESLint |
+| `npm run build` | Production build |
+
+Supabase is optional. Run `supabase/apply_all.sql` in an empty project, enable anonymous sign-ins, then copy `.env.example` to `.env.local` and fill in the project URL and the publishable key.
