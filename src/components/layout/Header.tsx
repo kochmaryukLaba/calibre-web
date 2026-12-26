@@ -39,7 +39,9 @@ export function Header() {
 
   const handleCopyCode = async () => {
     try {
-      await navigator.clipboard.writeText(pairCode);
+      await navigator.clipboard.writeText(
+        `${window.location.origin}${import.meta.env.BASE_URL}workshop?demo=${pairCode}`,
+      );
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -198,38 +200,43 @@ export function Header() {
                         className="h-3 w-3 text-brass"
                         aria-hidden="true"
                       />
-                      {isCloud ? 'Cloud' : 'Local demo'}
+                      {isCloud ? 'Cloud' : 'This browser'}
                     </span>
                   </div>
 
-                  <div className="mt-3 rounded-[6px] border border-line bg-bg p-3">
-                    <div className="text-[11px] text-muted">
-                      Session Code (8-char)
+                  {isCloud && (
+                    <div className="mt-3 rounded-[6px] border border-line bg-bg p-3">
+                      <div className="text-[11px] text-muted">
+                        Open on another device
+                      </div>
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <code className="font-mono text-base font-medium tracking-[0.18em] text-brass tabular-nums">
+                          {pairCode}
+                        </code>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={handleCopyCode}
+                          aria-label="Copy a link to this session"
+                        >
+                          {copied ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-status-ready" />
+                              <span className="text-status-ready">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              <span>Copy link</span>
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                      <p className="mt-2 text-[11px] leading-relaxed text-muted">
+                        Changes appear on both devices at once.
+                      </p>
                     </div>
-                    <div className="mt-1 flex items-center justify-between gap-2">
-                      <code className="font-mono text-base font-medium tracking-[0.18em] text-brass tabular-nums">
-                        {pairCode}
-                      </code>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={handleCopyCode}
-                        aria-label="Copy session pair code"
-                      >
-                        {copied ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-status-ready" />
-                            <span className="text-status-ready">Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" />
-                            <span>Copy</span>
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                  </div>
+                  )}
 
                   <div className="mt-3 flex items-center justify-between text-xs text-muted">
                     <span>Demo project · UTC time</span>

@@ -292,6 +292,8 @@ export class SupabaseSource implements DataSource {
     url: string,
     publishableKey: string,
     timeoutMs = 4000,
+    /** Session code from a link opened on another device */
+    pairCode: string | null = null,
   ): Promise<SupabaseSource> {
     const client = createClient(url, publishableKey, {
       auth: {
@@ -307,6 +309,10 @@ export class SupabaseSource implements DataSource {
         if (authErr) throw mapRpcError(authErr);
       }
 
+      if (pairCode) {
+        // An unknown or expired code is not fatal: the visitor gets a session of their own
+        await client.rpc('join_demo', { p_pair_code: pairCode });
+      }
       const { data: rawDemo, error: demoErr } = await client.rpc('start_demo');
       const demo = (Array.isArray(rawDemo) ? rawDemo[0] : rawDemo) as
         | Partial<DbDemo>
@@ -335,14 +341,24 @@ export class SupabaseSource implements DataSource {
       return source;
     })();
 
-    const timeout = new Promise<never>((_, reject) => {
-      setTimeout(
-        () => reject(new DataSourceError('offline', 'Supabase timed out')),
-        timeoutMs,
+    return new Promise((resolve, reject) => {
+      let late = false;
+      const timer = setTimeout(() => {
+        late = true;
+        reject(new DataSourceError('offline', 'Supabase timed out'));
+      }, timeoutMs);
+      boot.then(
+        (source) => {
+          clearTimeout(timer);
+          if (late) source.dispose();
+          else resolve(source);
+        },
+        (error: unknown) => {
+          clearTimeout(timer);
+          reject(error);
+        },
       );
     });
-
-    return Promise.race([boot, timeout]);
   }
 
   dispose(): void {

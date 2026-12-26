@@ -11,6 +11,7 @@ import { CATALOG } from './catalog.ts';
 import type { DataSource } from './DataSource.ts';
 import { LocalSource } from './LocalSource.ts';
 import { createBootDataSource } from './createDataSource.ts';
+import type { SupabaseSource } from './SupabaseSource.ts';
 import { buildOrderViews } from '../domain/orderView.ts';
 import { calculateWorkshopKpi, type WorkshopKpi } from '../domain/kpi.ts';
 import type { Catalog, DataSnapshot, OrderView } from '../domain/types.ts';
@@ -36,9 +37,8 @@ export function DataProvider({
   children: ReactNode;
   source?: DataSource;
 }) {
-  const [source, setSource] = useState<DataSource>(
-    () => providedSource ?? new LocalSource(),
-  );
+  const [local] = useState<DataSource>(() => providedSource ?? new LocalSource());
+  const [source, setSource] = useState<DataSource>(local);
   const [snapshot, setSnapshot] = useState<DataSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -51,17 +51,35 @@ export function DataProvider({
       Boolean(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim());
     if (!hasCloudEnv) return;
 
+    // ?demo=CODE opens the same session on another device
+    const url = new URL(window.location.href);
+    const pairCode = url.searchParams.get('demo');
+
+    // Whatever the visitor saved while the cloud was connecting must stay on the screen
+    let changedLocally = false;
+    const stopWatching = local.subscribe(() => {
+      changedLocally = true;
+    });
+
     let active = true;
-    void createBootDataSource().then((resolved) => {
-      if (!active) return;
-      if (resolved.mode === 'cloud') {
-        setSource(resolved);
+    void createBootDataSource(pairCode).then((resolved) => {
+      stopWatching();
+      if (resolved.mode !== 'cloud') return;
+      if (!active || (changedLocally && !pairCode)) {
+        (resolved as SupabaseSource).dispose();
+        return;
       }
+      if (pairCode) {
+        url.searchParams.delete('demo');
+        window.history.replaceState(window.history.state, '', url);
+      }
+      setSource(resolved);
     });
     return () => {
       active = false;
+      stopWatching();
     };
-  }, [providedSource]);
+  }, [providedSource, local]);
 
   const loadSnapshot = useCallback(async () => {
     try {

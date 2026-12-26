@@ -8,7 +8,9 @@ import { SupabaseSource } from './SupabaseSource.ts';
  *   and Supabase responds within 4 seconds.
  * - Automatically falls back to LocalSource ("Local demo") if env vars are absent or cloud is unreachable.
  */
-export async function createBootDataSource(): Promise<DataSource> {
+export async function createBootDataSource(
+  pairCode: string | null = null,
+): Promise<DataSource> {
   const url = import.meta.env.VITE_SUPABASE_URL?.trim();
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
 
@@ -17,7 +19,7 @@ export async function createBootDataSource(): Promise<DataSource> {
   }
 
   try {
-    return await SupabaseSource.connect(url, key, 4000);
+    return await SupabaseSource.connect(url, key, 4000, pairCode);
   } catch {
     return new LocalSource();
   }

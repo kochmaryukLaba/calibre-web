@@ -147,6 +147,18 @@ describe('the same site on local data and on the database', () => {
     expect(comparable(await cloud.getSnapshot())).toEqual(comparable(await local.getSnapshot()));
   });
 
+  it('brings a second device back to the session it joined', async () => {
+    const other = '33333333-3333-4333-8333-333333333333';
+    const call = (sql: string, args: unknown[] = []) =>
+      database.query<{ id: string; pair_code: string }>('authenticated', other, sql, args);
+    const { session } = await cloud.getSnapshot();
+    const [own] = await call('SELECT * FROM public.start_demo()');
+    expect(own.id).not.toBe(session.id);
+    await call('SELECT * FROM public.join_demo($1)', [session.pairCode.toLowerCase()]);
+    expect((await call('SELECT * FROM public.start_demo()'))[0].id).toBe(session.id);
+    await expect(call('SELECT * FROM public.join_demo($1)', ['AAAAAAAA'])).rejects.toThrow('not_found');
+  });
+
   const outcome = (run: Step[1], source: DataSource) =>
     run(source).then(
       (value) => ({ value }),
