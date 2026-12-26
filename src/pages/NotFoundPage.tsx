@@ -15,7 +15,7 @@ export function NotFoundPage() {
         The link may be old or mistyped.
       </p>
       <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-        <LinkButton to="/">Go to the home page</LinkButton>
+        <LinkButton to="/" variant="primary">Go to the home page</LinkButton>
         <LinkButton to="/track" variant="secondary">
           Track an order
         </LinkButton>
