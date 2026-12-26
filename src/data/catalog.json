@@ -105,7 +105,7 @@
     {
       "id": "dial_restore",
       "name": "Dial Cleaning & Lume Relume",
-      "shortDescription": "Dust removal, hand realignment & Swiss Super-LumiNova reapplication.",
+      "shortDescription": "Dust removal, hand alignment & fresh luminous paint.",
       "scope": "zone",
       "zones": ["dial"],
       "basePrice": 140,
@@ -125,7 +125,7 @@
     {
       "id": "pressure_test",
       "name": "Gaskets & 10 ATM Pressure Test",
-      "shortDescription": "Full Viton gasket kit replacement with dry & wet pressure certification.",
+      "shortDescription": "Full rubber gasket kit replacement with dry & wet pressure certification.",
       "scope": "watch",
       "zones": [],
       "basePrice": 85,
@@ -156,7 +156,7 @@
     },
     {
       "id": "full_overhaul",
-      "name": "Full Mechanical Overhaul",
+      "name": "Complete Service",
       "tagline": "Complete movement service recommended every 5 years.",
       "items": [
         { "serviceId": "overhaul", "zoneId": "movement" },

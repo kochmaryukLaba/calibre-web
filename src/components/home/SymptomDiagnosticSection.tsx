@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
 import { ArrowRight, Check, Gauge, ShieldCheck, Wrench } from 'lucide-react';
 import { useData } from '../../data/DataContext.tsx';
 import { calculateQuote, encodeSelectionsParam } from '../../domain/price.ts';
@@ -11,7 +11,7 @@ import type {
 } from '../../domain/types.ts';
 import type { WatchEditionId } from '../watch/watchEditions.ts';
 import { RollingMoney } from '../ui/RollingMoney.tsx';
-import { Button } from '../ui/Button.tsx';
+import { LinkButton } from '../ui/Button.tsx';
 
 interface SymptomSpec {
   id: string;
@@ -31,7 +31,7 @@ const SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'slow_fast',
     label: 'Losing or gaining >10 s/day',
-    detail: 'Congealed escapement lubricants & balance amplitude drop',
+    detail: 'Old oil has thickened and slows the balance',
     selections: [
       { serviceId: 'overhaul', zoneId: 'movement' },
       { serviceId: 'pressure_test', zoneId: null },
@@ -47,7 +47,7 @@ const SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'scratched_crystal',
     label: 'Scratched or edge-chipped sapphire',
-    detail: 'AR coating abrasion or impact fracture compromising seal',
+    detail: 'A damaged crystal can let water in',
     selections: [
       { serviceId: 'crystal_replace', zoneId: 'crystal' },
       { serviceId: 'pressure_test', zoneId: null },
@@ -63,7 +63,7 @@ const SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'low_reserve',
     label: 'Stops overnight / low power reserve',
-    detail: 'Mainspring fatigue or gear-train pivot wear',
+    detail: 'A tired mainspring or worn gears',
     selections: [
       { serviceId: 'overhaul', zoneId: 'movement' },
       { serviceId: 'ultrasonic', zoneId: null },
@@ -78,8 +78,8 @@ const SYMPTOMS: readonly SymptomSpec[] = [
   },
   {
     id: 'case_scuffs',
-    label: 'Desk-diving scuffs & dulled case bevels',
-    detail: '904L satin re-graining & mirror chamfer restoration',
+    label: 'Scratched or dull case',
+    detail: 'The case is brushed and polished again',
     selections: [
       { serviceId: 'case_polish', zoneId: 'case_bracelet' },
       { serviceId: 'ultrasonic', zoneId: null },
@@ -95,7 +95,7 @@ const SYMPTOMS: readonly SymptomSpec[] = [
   {
     id: 'bezel_crown',
     label: 'Stiff winding crown or bezel play',
-    detail: 'Click-spring calibration & crown-tube gasket renewal',
+    detail: 'The bezel is adjusted and the crown gets a new seal',
     selections: [
       { serviceId: 'bezel_service', zoneId: 'bezel' },
       { serviceId: 'pressure_test', zoneId: null },
@@ -110,8 +110,8 @@ const SYMPTOMS: readonly SymptomSpec[] = [
   },
   {
     id: 'faded_lume',
-    label: 'Faded hands lume or dial micro-dust',
-    detail: 'Dial cleaning, hand alignment & Swiss Super-LumiNova relume',
+    label: 'Dust on the dial or hands that no longer glow',
+    detail: 'The dial is cleaned and the hands glow again',
     selections: [{ serviceId: 'dial_restore', zoneId: 'dial' }],
     beforeTelemetry: {
       rate: -6.1,
@@ -185,7 +185,7 @@ export function SymptomDiagnosticSection({
     [catalog, watchClass, mergedSelections],
   );
 
-  // Aggregate worst incoming telemetry across selected symptoms vs restored COSC bench target
+  // Aggregate worst incoming telemetry across selected symptoms vs the restored bench target
   const incomingMetrics = useMemo(() => {
     const active = SYMPTOMS.filter((s) => selectedIds.includes(s.id));
     if (active.length === 0) {
@@ -234,18 +234,17 @@ export function SymptomDiagnosticSection({
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl">
             <p className="font-mono text-xs uppercase tracking-[0.18em] text-brass">
-              Interactive Bench Diagnostic
+              Not sure what it needs?
             </p>
             <h2
               id="diagnostic-heading"
               className="mt-3 font-display text-3xl font-semibold leading-tight text-text sm:text-5xl"
             >
-              Diagnose symptoms &amp; compare before/after
+              Start from the symptoms
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
-              Check what your timepiece is experiencing. The studio bench
-              calculates the exact mechanical scope, projected COSC timing
-              recovery, and USD quote for{' '}
+              Tick what your watch is doing. You will see the work it needs, how
+              it should run afterwards and the price for{' '}
               <span className="text-text font-medium">{editionName}</span>.
             </p>
           </div>
@@ -256,7 +255,7 @@ export function SymptomDiagnosticSection({
           {/* Left: Symptom checklist */}
           <div
             role="group"
-            aria-label="Observed timepiece symptoms"
+            aria-label="What your watch is doing"
             className="grid gap-3 sm:grid-cols-2"
           >
             {SYMPTOMS.map((sym) => {
@@ -302,16 +301,16 @@ export function SymptomDiagnosticSection({
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-muted">
                   <Gauge className="h-3.5 w-3.5 text-brass" aria-hidden="true" />
-                  Before / After Comparator
+                  Before and after
                 </span>
                 <span
-                  className={`inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${
+                  className={`inline-flex items-center gap-1 rounded-[5px] px-2 py-0.5 font-mono text-[11px] uppercase tracking-wider ${
                     comparePercent >= 80
                       ? 'bg-status-ready/15 text-status-ready'
                       : 'bg-status-cancelled/15 text-status-cancelled'
                   }`}
                 >
-                  {comparePercent >= 80 ? 'COSC Regulated' : 'Unserviced Intake'}
+                  {comparePercent >= 80 ? 'After service' : 'Before service'}
                 </span>
               </div>
 
@@ -321,24 +320,24 @@ export function SymptomDiagnosticSection({
                   <button
                     type="button"
                     onClick={() => setComparePercent(0)}
-                    className={`font-mono cursor-pointer ${
+                    className={`-my-2 py-2 font-mono cursor-pointer ${
                       comparePercent < 50
                         ? 'text-status-cancelled font-semibold'
                         : 'text-muted hover:text-text'
                     }`}
                   >
-                    0% · Incoming
+                    Before
                   </button>
                   <button
                     type="button"
                     onClick={() => setComparePercent(100)}
-                    className={`font-mono cursor-pointer ${
+                    className={`-my-2 py-2 font-mono cursor-pointer ${
                       comparePercent >= 50
                         ? 'text-status-ready font-semibold'
                         : 'text-muted hover:text-text'
                     }`}
                   >
-                    100% · Overhauled
+                    After
                   </button>
                 </div>
                 <input
@@ -346,7 +345,7 @@ export function SymptomDiagnosticSection({
                   min={0}
                   max={100}
                   value={comparePercent}
-                  aria-label="Scrub between incoming condition and overhauled chronometer state"
+                  aria-label="Compare before and after service"
                   onChange={(e) => setComparePercent(Number(e.target.value))}
                   className="w-full accent-brass cursor-pointer"
                 />
@@ -355,7 +354,7 @@ export function SymptomDiagnosticSection({
               {/* 4 Live Interpolated Chronometer Metrics */}
               <dl className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <div className="rounded-[8px] border border-line/80 bg-surface p-2.5">
-                  <dt className="font-mono text-[10px] uppercase text-muted">
+                  <dt className="font-mono text-[11px] uppercase text-muted">
                     Daily Rate
                   </dt>
                   <dd
@@ -372,7 +371,7 @@ export function SymptomDiagnosticSection({
                   </dd>
                 </div>
                 <div className="rounded-[8px] border border-line/80 bg-surface p-2.5">
-                  <dt className="font-mono text-[10px] uppercase text-muted">
+                  <dt className="font-mono text-[11px] uppercase text-muted">
                     Amplitude
                   </dt>
                   <dd className="mt-1 font-mono text-sm font-semibold text-text tabular-nums">
@@ -380,7 +379,7 @@ export function SymptomDiagnosticSection({
                   </dd>
                 </div>
                 <div className="rounded-[8px] border border-line/80 bg-surface p-2.5">
-                  <dt className="font-mono text-[10px] uppercase text-muted">
+                  <dt className="font-mono text-[11px] uppercase text-muted">
                     Beat Error
                   </dt>
                   <dd className="mt-1 font-mono text-sm font-semibold text-text tabular-nums">
@@ -388,7 +387,7 @@ export function SymptomDiagnosticSection({
                   </dd>
                 </div>
                 <div className="rounded-[8px] border border-line/80 bg-surface p-2.5">
-                  <dt className="font-mono text-[10px] uppercase text-muted">
+                  <dt className="font-mono text-[11px] uppercase text-muted">
                     Pressure
                   </dt>
                   <dd className="mt-1 font-mono text-sm font-semibold text-brass tabular-nums">
@@ -402,10 +401,10 @@ export function SymptomDiagnosticSection({
                 <div className="flex items-center justify-between text-xs text-muted">
                   <span className="inline-flex items-center gap-1.5 uppercase tracking-wider font-mono text-[11px]">
                     <Wrench className="h-3.5 w-3.5 text-brass" aria-hidden="true" />
-                    Prescribed Bench Scope ({quote.items.length})
+                    Work it needs ({quote.items.length})
                   </span>
                   <span className="font-mono">
-                    {touchedZones.length} assemblies
+                    {touchedZones.length} {touchedZones.length === 1 ? 'part' : 'parts'}
                   </span>
                 </div>
 
@@ -429,7 +428,7 @@ export function SymptomDiagnosticSection({
             <div className="mt-5 border-t border-line pt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <div className="text-[11px] font-mono uppercase tracking-wider text-muted">
-                  Estimated Total · {formatDuration(quote.totalMinutes)}
+                  Total · {formatDuration(quote.totalMinutes)}
                 </div>
                 <div className="mt-0.5 flex items-baseline gap-2">
                   <RollingMoney
@@ -441,17 +440,15 @@ export function SymptomDiagnosticSection({
                       className="h-3.5 w-3.5 text-status-ready"
                       aria-hidden="true"
                     />
-                    24-mo warranty
+                    24-month warranty
                   </span>
                 </div>
               </div>
 
-              <Link to={bookingHref}>
-                <Button variant="primary" className="h-11 w-full sm:w-auto px-5">
-                  Book Prescribed Scope
-                  <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              </Link>
+              <LinkButton to={bookingHref} variant="primary" className="h-11 w-full sm:w-auto px-5">
+                Book this work
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </LinkButton>
             </div>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import {
-  Area,
-  AreaChart,
+  Bar,
+  BarChart,
   CartesianGrid,
   ResponsiveContainer,
   Tooltip,
@@ -120,16 +120,10 @@ export function WorkshopOverviewPage() {
 
         <div className="h-72 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart
+            <BarChart
               data={chartData}
-              margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+              margin={{ top: 8, right: 24, left: 0, bottom: 0 }}
             >
-              <defs>
-                <linearGradient id="brassRevenueFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#D4AF6A" stopOpacity={0.32} />
-                  <stop offset="95%" stopColor="#D4AF6A" stopOpacity={0.02} />
-                </linearGradient>
-              </defs>
               <CartesianGrid
                 stroke="#282C34"
                 strokeDasharray="3 3"
@@ -160,20 +154,21 @@ export function WorkshopOverviewPage() {
                   fontFamily: 'JetBrains Mono, monospace',
                 }}
                 labelStyle={{ color: '#8E95A0' }}
+                itemStyle={{ color: '#D4AF6A' }}
+                cursor={{ fill: '#FFFFFF', fillOpacity: 0.04 }}
                 formatter={(value) => [
                   formatCurrency(Number(value ?? 0)),
                   'Revenue',
                 ]}
               />
-              <Area
-                type="monotone"
+              <Bar
                 dataKey="revenue"
-                stroke="#D4AF6A"
-                strokeWidth={2}
-                fill="url(#brassRevenueFill)"
+                fill="#D4AF6A"
+                radius={[3, 3, 0, 0]}
+                maxBarSize={18}
                 isAnimationActive={false}
               />
-            </AreaChart>
+            </BarChart>
           </ResponsiveContainer>
         </div>
       </Panel>

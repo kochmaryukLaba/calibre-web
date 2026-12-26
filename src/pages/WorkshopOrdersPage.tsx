@@ -75,12 +75,12 @@ function OrderCardContent({
           onClick={onOpen}
           className="min-w-0 flex-1 text-left cursor-pointer"
         >
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono text-xs font-semibold text-brass tabular-nums">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+            <span className="whitespace-nowrap font-mono text-xs font-semibold text-brass tabular-nums">
               {order.number}
             </span>
             {order.intakeMarks.length > 0 && (
-              <span className="rounded bg-status-cancelled/15 px-1.5 py-0.5 font-mono text-[11px] text-status-cancelled">
+              <span className="whitespace-nowrap rounded bg-status-cancelled/15 px-1.5 py-0.5 font-mono text-[11px] text-status-cancelled">
                 {order.intakeMarks.length}{' '}
                 {order.intakeMarks.length === 1 ? 'mark' : 'marks'}
               </span>
@@ -453,7 +453,7 @@ export function WorkshopOrdersPage() {
             Export CSV
           </Button>
 
-          <LinkButton to="/book" variant="primary" size="sm">
+          <LinkButton to="/book" variant="primary" size="sm" className="order-first w-full lg:order-none lg:w-auto">
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               New Order
             </LinkButton>
