@@ -210,6 +210,7 @@ export type OrderEventKind =
   | 'order.created'
   | 'order.status_changed'
   | 'order.rescheduled'
+  | 'order.reassigned'
   | 'order.updated'
   | 'work.proposed'
   | 'work.approved'

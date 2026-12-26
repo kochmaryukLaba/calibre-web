@@ -56,6 +56,28 @@ describe('LocalSource client changes', () => {
     expect((await find()).startsAt).toBe(startsAt);
   });
 
+  it('lets the workshop move an overdue order, which the client no longer can', async () => {
+    const before = await find();
+    now = '2027-01-04T12:00:00.000Z';
+    await expect(source.rescheduleBooking(ORDER, '2027-01-05T10:00:00.000Z')).rejects.toMatchObject({ code: 'validation' });
+    const after = await source.moveOrder(ORDER, '2027-01-05T10:00:00.000Z', 'claire');
+    expect(after).toMatchObject({ watchmakerId: 'claire', total: before.total, rescheduledFrom: null });
+    const events = (await source.getSnapshot()).orderEvents.filter((e) => e.bookingId === ORDER).slice(-2);
+    expect(events.map((e) => [e.kind, e.actor])).toEqual([
+      ['order.rescheduled', 'workshop'],
+      ['order.reassigned', 'workshop'],
+    ]);
+  });
+
+  it('offers the current time only with another watchmaker', async () => {
+    const booking = await find();
+    const { bookings } = await source.getSnapshot();
+    const starts = (who?: string) =>
+      listRescheduleSlots(CATALOG, booking, 175, bookings, '2026-12-28', now, who).map((s) => s.startsAt);
+    expect(starts()).not.toContain(booking.startsAt);
+    expect(starts('marco')).toContain(booking.startsAt);
+  });
+
   it('cancels, frees the time and is final', async () => {
     const { startsAt } = await find();
     expect(await source.cancelBooking(ORDER)).toMatchObject({ status: 'cancelled', cancelledByClient: true });

@@ -43,6 +43,12 @@ export interface DataSource {
   /** Client: only while the order is received and its start is still ahead. */
   rescheduleBooking(bookingId: string, startsAt: string): Promise<Booking>;
   cancelBooking(bookingId: string): Promise<Booking>;
+  /** Workshop: another time, another watchmaker or both, until the bench work starts. */
+  moveOrder(
+    bookingId: string,
+    startsAt: string,
+    watchmakerId: string,
+  ): Promise<Booking>;
   setStatus(bookingId: string, status: OrderStatus): Promise<Booking>;
   updateOrder(bookingId: string, input: UpdateOrderInput): Promise<Booking>;
   saveIntakeMarks(bookingId: string, marks: IntakeMarkInput[]): Promise<void>;

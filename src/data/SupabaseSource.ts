@@ -470,6 +470,25 @@ export class SupabaseSource implements DataSource {
     return mapBooking(data);
   }
 
+  async moveOrder(
+    bookingId: string,
+    startsAt: string,
+    watchmakerId: string,
+  ): Promise<Booking> {
+    const { data, error } = await this.client
+      .rpc('move_order', {
+        p_booking_id: bookingId,
+        p_starts_at: startsAt,
+        p_watchmaker_id: watchmakerId,
+      })
+      .single<DbBooking>();
+    if (error || !data) {
+      throw mapRpcError(error ?? { message: 'Failed to move the order' });
+    }
+    this.emit();
+    return mapBooking(data);
+  }
+
   async cancelBooking(bookingId: string): Promise<Booking> {
     const { data, error } = await this.client
       .rpc('cancel_booking', { p_booking_id: bookingId })

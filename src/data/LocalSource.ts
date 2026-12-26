@@ -14,7 +14,11 @@ import {
   calculateQuote,
 } from '../domain/price.ts';
 import { isValidSerial } from '../domain/watchHistory.ts';
-import { canClientChange, isStudioSlot } from '../domain/clientChanges.ts';
+import {
+  canClientChange,
+  canWorkshopMove,
+  isStudioSlot,
+} from '../domain/clientChanges.ts';
 import {
   WORK_NOTE_MAX,
   canProposeWork,
@@ -220,8 +224,13 @@ export class LocalSource implements DataSource {
   }
 
   /** Saves a change of the current session and adds what changed to the order history. */
-  private commit(snapshot: DataSnapshot): void {
-    snapshot.orderEvents.push(...diffOrderEvents(this.readSnapshot(), snapshot, this.now()));
+  private commit(
+    snapshot: DataSnapshot,
+    movedBy: 'client' | 'workshop' = 'client',
+  ): void {
+    snapshot.orderEvents.push(
+      ...diffOrderEvents(this.readSnapshot(), snapshot, this.now(), movedBy),
+    );
     this.writeSnapshot(snapshot, true);
   }
 
@@ -416,11 +425,44 @@ export class LocalSource implements DataSource {
   ): Promise<Booking> {
     const snapshot = this.readSnapshot();
     const booking = this.findChangeableBooking(snapshot, bookingId);
+    return this.moveBooking(snapshot, booking, startsAt, booking.watchmakerId, 'client');
+  }
+
+  async moveOrder(
+    bookingId: string,
+    startsAt: string,
+    watchmakerId: string,
+  ): Promise<Booking> {
+    const snapshot = this.readSnapshot();
+    const booking = snapshot.bookings.find((b) => b.id === bookingId);
+    if (!booking) {
+      throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
+    }
+    if (!canWorkshopMove(booking)) {
+      throw new DataSourceError(
+        'validation',
+        'Only an order that has not been started can be moved.',
+      );
+    }
+    if (!this.catalog.watchmakers.some((w) => w.id === watchmakerId)) {
+      throw new DataSourceError('validation', 'Choose a watchmaker from the list.');
+    }
+    return this.moveBooking(snapshot, booking, startsAt, watchmakerId, 'workshop');
+  }
+
+  private moveBooking(
+    snapshot: DataSnapshot,
+    booking: Booking,
+    startsAt: string,
+    watchmakerId: string,
+    movedBy: 'client' | 'workshop',
+  ): Booking {
     const startMs = Date.parse(startsAt);
+    const sameStart = startMs === Date.parse(booking.startsAt);
     if (
       Number.isNaN(startMs) ||
       startMs <= Date.parse(this.now()) ||
-      startMs === Date.parse(booking.startsAt) ||
+      (sameStart && watchmakerId === booking.watchmakerId) ||
       !isStudioSlot(startsAt, this.catalog.studioHours)
     ) {
       throw new DataSourceError(
@@ -431,16 +473,16 @@ export class LocalSource implements DataSource {
 
     const nextStart = new Date(startMs).toISOString();
     const minutes = snapshot.bookingItems
-      .filter((i) => i.bookingId === bookingId)
+      .filter((i) => i.bookingId === booking.id)
       .reduce((sum, i) => sum + i.minutes, 0);
     const nextEnd = computeEndsAt(nextStart, minutes, this.catalog.studioHours);
     if (
       !isWatchmakerAvailable(
         snapshot.bookings,
-        booking.watchmakerId,
+        watchmakerId,
         nextStart,
         nextEnd,
-        bookingId,
+        booking.id,
       )
     ) {
       throw new DataSourceError(
@@ -449,11 +491,15 @@ export class LocalSource implements DataSource {
       );
     }
 
-    booking.rescheduledFrom = booking.startsAt;
+    // This field is the "moved by client" notice; a time set by the workshop settles it
+    if (!sameStart) {
+      booking.rescheduledFrom = movedBy === 'client' ? booking.startsAt : null;
+    }
+    booking.watchmakerId = watchmakerId;
     booking.startsAt = nextStart;
     booking.endsAt = nextEnd;
     snapshot.session.revision += 1;
-    this.commit(snapshot);
+    this.commit(snapshot, movedBy);
     return structuredClone(booking);
   }
 

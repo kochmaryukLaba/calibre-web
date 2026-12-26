@@ -1,3 +1,4 @@
+import { CATALOG } from '../data/catalog.ts';
 import { ORDER_STATUS_LABELS, formatCurrency, formatRateSpd, formatUtcDateTime } from './format.ts';
 import type { Booking, DataSnapshot, OrderEvent, TimingReading, WorkRequest } from './types.ts';
 
@@ -40,7 +41,12 @@ const marksOf = (snapshot: DataSnapshot, bookingId: string) =>
  * What changed between two states of a session. In cloud mode database triggers
  * do the same (migration 7).
  */
-export function diffOrderEvents(before: DataSnapshot, after: DataSnapshot, nowIso: string): OrderEvent[] {
+export function diffOrderEvents(
+  before: DataSnapshot,
+  after: DataSnapshot,
+  nowIso: string,
+  movedBy: Draft['actor'] = 'client',
+): OrderEvent[] {
   const drafts: Draft[] = [];
   const add = (bookingId: string, kind: Draft['kind'], actor: Draft['actor'], data: Draft['data']) =>
     drafts.push({ bookingId, kind, actor, data, createdAt: nowIso });
@@ -53,7 +59,14 @@ export function diffOrderEvents(before: DataSnapshot, after: DataSnapshot, nowIs
       continue;
     }
     if (prev.startsAt !== next.startsAt) {
-      add(next.id, 'order.rescheduled', 'client', { from: prev.startsAt, to: next.startsAt });
+      add(next.id, 'order.rescheduled', movedBy, { from: prev.startsAt, to: next.startsAt });
+    }
+    if (prev.watchmakerId !== next.watchmakerId) {
+      add(next.id, 'order.reassigned', 'workshop', {
+        from: prev.watchmakerId,
+        to: next.watchmakerId,
+        watchmaker: CATALOG.watchmakers.find((w) => w.id === next.watchmakerId)?.name ?? '',
+      });
     }
     if (prev.total !== next.total || prev.discountPct !== next.discountPct) {
       add(next.id, 'order.updated', 'workshop', {
@@ -135,6 +148,8 @@ export function describeOrderEvent({ kind, data }: OrderEvent): string {
         : `Moved from ${ORDER_STATUS_LABELS[data.from]} to ${ORDER_STATUS_LABELS[data.to]}`;
     case 'order.rescheduled':
       return `Visit moved to ${formatUtcDateTime(String(data.to))}`;
+    case 'order.reassigned':
+      return `Given to ${data.watchmaker}`;
     case 'order.updated':
       return `Total changed from ${formatCurrency(Number(data.from_total))} to ${formatCurrency(Number(data.to_total))}${
         Number(data.discount_pct) > 0 ? ` with ${data.discount_pct}% off` : ''

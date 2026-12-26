@@ -210,7 +210,7 @@ export const openapi = {
           type: {
             type: 'string',
             enum: [
-              'order.created', 'order.status_changed', 'order.rescheduled', 'order.updated',
+              'order.created', 'order.status_changed', 'order.rescheduled', 'order.reassigned', 'order.updated',
               'work.proposed', 'work.approved', 'work.declined', 'work.withdrawn',
               'intake.recorded', 'timing.recorded',
             ],

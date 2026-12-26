@@ -22,7 +22,12 @@ export function isStudioSlot(startsAt: string, hours: StudioHours): boolean {
   );
 }
 
-/** Free times with the same watchmaker; the booking does not block itself. */
+/** The workshop may still move an order that is overdue, as long as nobody has started it. */
+export function canWorkshopMove(booking: Pick<Booking, 'status'>): boolean {
+  return booking.status === 'received';
+}
+
+/** Free times with one watchmaker, by default the current one; the booking does not block itself. */
 export function listRescheduleSlots(
   catalog: Catalog,
   booking: Booking,
@@ -30,13 +35,18 @@ export function listRescheduleSlots(
   bookings: readonly Booking[],
   dateUtc: string,
   nowIso: string,
+  watchmakerId: string = booking.watchmakerId,
 ): TimeSlot[] {
   return getAvailableSlots({
     catalog,
     bookings: bookings.filter((b) => b.id !== booking.id),
     dateUtc,
     durationMinutes: totalMinutes,
-    watchmakerId: booking.watchmakerId,
+    watchmakerId,
     nowIso,
-  }).filter((s) => Date.parse(s.startsAt) !== Date.parse(booking.startsAt));
+  }).filter(
+    (s) =>
+      watchmakerId !== booking.watchmakerId ||
+      Date.parse(s.startsAt) !== Date.parse(booking.startsAt),
+  );
 }
