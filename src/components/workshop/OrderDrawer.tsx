@@ -8,6 +8,7 @@ import { Link } from 'react-router';
 import { Check, Copy, FileText, Radar, X, Save, Trash2 } from 'lucide-react';
 import { useData } from '../../data/DataContext.tsx';
 import { buildClientMessage } from '../../domain/clientMessage.ts';
+import { canWorkshopMove } from '../../domain/clientChanges.ts';
 import { canTransitionStatus } from '../../domain/kpi.ts';
 import { calculateDiscountedTotal } from '../../domain/price.ts';
 import {
@@ -28,6 +29,7 @@ import {
   type OrderView,
 } from '../../domain/types.ts';
 import { WatchSchematic2D } from '../watch/WatchSchematic2D.tsx';
+import { MoveOrderPanel } from './MoveOrderPanel.tsx';
 import { OrderHistorySection } from './OrderHistorySection.tsx';
 import { WatchSerialSection } from './WatchSerialSection.tsx';
 import { WorkRequestsSection } from './WorkRequestsSection.tsx';
@@ -81,6 +83,8 @@ interface OrderDrawerProps {
 
 export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
   const { source, snapshot } = useData();
+  const [moving, setMoving] = useState(false);
+  const moveButtonRef = useRef<HTMLButtonElement>(null);
   const [messageCopied, setMessageCopied] = useState(false);
   const [messageToCopy, setMessageToCopy] = useState<string | null>(null);
   const [discountPct, setDiscountPct] = useState(order?.discountPct ?? 0);
@@ -120,6 +124,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
     setErrorMessage(null);
     setMessageCopied(false);
     setMessageToCopy(null);
+    setMoving(false);
   } else if (!order && prevOrderId !== null) {
     setPrevOrderId(null);
   }
@@ -422,7 +427,20 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
               <div className="font-medium uppercase tracking-wider text-muted">
                 Watchmaker and time
               </div>
-              <div className="text-sm text-text">{order.watchmaker.name}</div>
+              <div className="flex items-baseline justify-between gap-3 text-sm text-text">
+                {order.watchmaker.name}
+                {canWorkshopMove(order) && (
+                  <button
+                    ref={moveButtonRef}
+                    type="button"
+                    aria-expanded={moving}
+                    onClick={() => setMoving(!moving)}
+                    className="-my-2 cursor-pointer py-2 text-xs text-brass underline-offset-4 hover:underline"
+                  >
+                    {moving ? 'Keep this time' : 'Move'}
+                  </button>
+                )}
+              </div>
               <div className="font-mono text-muted tabular-nums">
                 {formatUtcDateTime(order.startsAt)} →{' '}
                 {formatUtcDateTime(order.endsAt)}
@@ -439,6 +457,17 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
               )}
             </div>
           </div>
+
+          {moving && canWorkshopMove(order) && (
+            <MoveOrderPanel
+              key={order.id}
+              order={order}
+              onMoved={() => {
+                setMoving(false);
+                moveButtonRef.current?.focus();
+              }}
+            />
+          )}
 
           {/* Client & Watch */}
           <div className="grid gap-3 rounded-[10px] border border-white/[0.06] bg-bg/60 p-4 text-xs sm:grid-cols-2">

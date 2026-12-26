@@ -1,5 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import {
+  DndContext,
+  MouseSensor,
+  TouchSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+  type DragMoveEvent,
+} from '@dnd-kit/core';
+import { CSS } from '@dnd-kit/utilities';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
 import {
@@ -10,15 +22,22 @@ import {
   type BenchRow,
 } from '../domain/benchSchedule.ts';
 import {
+  freeSlotsByWatchmaker,
+  hourAtDrop,
+  startAtHour,
+} from '../domain/benchDrop.ts';
+import { canWorkshopMove } from '../domain/clientChanges.ts';
+import {
   ORDER_STATUS_LABELS,
   formatDuration,
   formatUtcTime,
 } from '../domain/format.ts';
 import { formatUtcDateKey } from '../domain/schedule.ts';
-import type { OrderStatus } from '../domain/types.ts';
+import type { OrderStatus, StudioHours, TimeSlot } from '../domain/types.ts';
 import { OrderDrawer } from '../components/workshop/OrderDrawer.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
+import { Toast } from '../components/ui/Toast.tsx';
 
 type View = 'day' | 'week';
 
@@ -125,79 +144,222 @@ function RowHeader({ row }: { row: BenchRow }) {
   );
 }
 
-function DayTimeline({
-  rows,
-  openHour,
-  closeHour,
-  nowAt,
+interface DropTarget {
+  watchmakerId: string;
+  startsAt: string;
+  hour: number;
+  free: boolean;
+}
+
+/** A booking on the timeline. One that has not been started can be dragged. */
+function TimelineBlock({
+  block,
   onOpen,
 }: {
+  block: BenchBlock;
+  onOpen: (id: string) => void;
+}) {
+  const movable = canWorkshopMove(block.order) && !block.continuesFromPreviousDay;
+  const { listeners, setNodeRef, transform, isDragging } = useDraggable({
+    id: block.order.id,
+    data: { block },
+    disabled: !movable,
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      {...listeners}
+      className={`absolute inset-y-1.5 flex select-none ${
+        isDragging ? 'z-20 opacity-80' : ''
+      }`}
+      style={{
+        left: `${block.from * 100}%`,
+        width: `${(block.to - block.from) * 100}%`,
+        transform: CSS.Translate.toString(transform),
+      }}
+    >
+      <BlockButton
+        block={block}
+        onOpen={onOpen}
+        className={`w-full ${movable ? 'cursor-grab! active:cursor-grabbing!' : ''}`}
+      />
+    </div>
+  );
+}
+
+function TimelineTrack({
+  row,
+  hours,
+  at,
+  nowAt,
+  preview,
+  onOpen,
+}: {
+  row: BenchRow;
+  hours: number[];
+  at: (hour: number) => string;
+  nowAt: number | null;
+  preview: { left: string; width: string; label: string; free: boolean } | null;
+  onOpen: (id: string) => void;
+}) {
+  const { setNodeRef } = useDroppable({ id: row.watchmaker.id });
+  return (
+    <div ref={setNodeRef} className="relative h-28 border-t border-line">
+      {hours.map((hour) => (
+        <span
+          key={hour}
+          aria-hidden="true"
+          className="absolute inset-y-0 w-px bg-line/60"
+          style={{ left: at(hour) }}
+        />
+      ))}
+      {row.days[0].blocks.map((block) => (
+        <TimelineBlock key={block.order.id} block={block} onOpen={onOpen} />
+      ))}
+      {preview && (
+        <span
+          data-drop={preview.free ? 'free' : 'busy'}
+          className={`pointer-events-none absolute inset-y-1 z-30 rounded-[6px] border-2 ${
+            preview.free ? 'border-brass' : 'border-status-cancelled'
+          }`}
+          style={{ left: preview.left, width: preview.width }}
+        >
+          <span
+            className={`absolute bottom-0 right-0 whitespace-nowrap rounded-tl-[6px] px-2 py-0.5 text-[11px] font-medium text-bg ${
+              preview.free ? 'bg-brass' : 'bg-status-cancelled'
+            }`}
+          >
+            {preview.label}
+          </span>
+        </span>
+      )}
+      {nowAt !== null && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 w-0.5 bg-brass"
+          style={{ left: `${nowAt * 100}%` }}
+        />
+      )}
+    </div>
+  );
+}
+
+function DayTimeline({
+  rows,
+  studioHours,
+  dateKey,
+  nowAt,
+  onOpen,
+  freeSlots,
+  onMove,
+}: {
   rows: BenchRow[];
-  openHour: number;
-  closeHour: number;
+  studioHours: StudioHours;
+  dateKey: string;
   /** Position of the current time inside the studio day, null outside it */
   nowAt: number | null;
   onOpen: (id: string) => void;
+  freeSlots: (block: BenchBlock) => Map<string, TimeSlot[]>;
+  onMove: (block: BenchBlock, target: DropTarget) => void;
 }) {
+  const [dragged, setDragged] = useState<BenchBlock | null>(null);
+  const [target, setTarget] = useState<DropTarget | null>(null);
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
+  );
+  const { openHourUtc: openHour, closeHourUtc: closeHour } = studioHours;
   const hours = Array.from(
     { length: closeHour - openHour + 1 },
     (_, i) => openHour + i,
   );
-  const at = (hour: number) =>
-    `${((hour - openHour) / (closeHour - openHour)) * 100}%`;
+  const share = (hour: number) => (hour - openHour) / (closeHour - openHour);
+  const at = (hour: number) => `${share(hour) * 100}%`;
+
+  const readTarget = ({ active, over, delta }: DragMoveEvent): DropTarget | null => {
+    if (!over) return null;
+    const { block } = active.data.current as { block: BenchBlock };
+    const hour = hourAtDrop(block.from, delta.x / over.rect.width, studioHours);
+    const startsAt = startAtHour(dateKey, hour);
+    const watchmakerId = String(over.id);
+    // Back where it was: nothing to move
+    if (
+      watchmakerId === block.order.watchmakerId &&
+      Date.parse(startsAt) === Date.parse(block.order.startsAt)
+    ) {
+      return null;
+    }
+    const free = (freeSlots(block).get(watchmakerId) ?? []).some(
+      (s) => Date.parse(s.startsAt) === Date.parse(startsAt),
+    );
+    return { watchmakerId, startsAt, hour, free };
+  };
+  const stop = () => {
+    setDragged(null);
+    setTarget(null);
+  };
 
   return (
     <Panel className="hidden p-5 lg:block">
-      <div className="grid grid-cols-[11rem_1fr] gap-x-5">
-        <div />
-        <div className="relative h-6 font-mono text-[11px] text-muted">
-          {hours.map((hour) => (
-            <span
-              key={hour}
-              className="absolute -translate-x-1/2 tabular-nums"
-              style={{ left: at(hour) }}
-            >
-              {hour}:00
-            </span>
+      <DndContext
+        sensors={sensors}
+        collisionDetection={pointerWithin}
+        onDragStart={({ active }) =>
+          setDragged((active.data.current as { block: BenchBlock }).block)
+        }
+        onDragMove={(event) => setTarget(readTarget(event))}
+        onDragCancel={stop}
+        onDragEnd={(event) => {
+          const { block } = event.active.data.current as { block: BenchBlock };
+          const dropped = readTarget(event);
+          stop();
+          if (dropped) onMove(block, dropped);
+        }}
+      >
+        <div className="grid grid-cols-[11rem_1fr] gap-x-5">
+          <div />
+          <div className="relative h-6 font-mono text-[11px] text-muted">
+            {hours.map((hour) => (
+              <span
+                key={hour}
+                className="absolute -translate-x-1/2 tabular-nums"
+                style={{ left: at(hour) }}
+              >
+                {hour}:00
+              </span>
+            ))}
+          </div>
+          {rows.map((row) => (
+            <div key={row.watchmaker.id} className="contents">
+              <div className="flex items-center border-t border-line">
+                <RowHeader row={row} />
+              </div>
+              <TimelineTrack
+                row={row}
+                hours={hours}
+                at={at}
+                nowAt={nowAt}
+                onOpen={onOpen}
+                preview={
+                  dragged && target?.watchmakerId === row.watchmaker.id
+                    ? {
+                        left: at(target.hour),
+                        width: `${
+                          Math.min(
+                            dragged.order.totalMinutes / 60 / (closeHour - openHour),
+                            1 - share(target.hour),
+                          ) * 100
+                        }%`,
+                        label: target.free ? `${target.hour}:00` : 'Not free',
+                        free: target.free,
+                      }
+                    : null
+                }
+              />
+            </div>
           ))}
         </div>
-        {rows.map((row) => (
-          <div key={row.watchmaker.id} className="contents">
-            <div className="flex items-center border-t border-line">
-              <RowHeader row={row} />
-            </div>
-            <div className="relative h-28 border-t border-line">
-              {hours.map((hour) => (
-                <span
-                  key={hour}
-                  aria-hidden="true"
-                  className="absolute inset-y-0 w-px bg-line/60"
-                  style={{ left: at(hour) }}
-                />
-              ))}
-              {row.days[0].blocks.map((block) => (
-                <BlockButton
-                  key={block.order.id}
-                  block={block}
-                  onOpen={onOpen}
-                  className="absolute inset-y-1.5"
-                  style={{
-                    left: `${block.from * 100}%`,
-                    width: `${(block.to - block.from) * 100}%`,
-                  }}
-                />
-              ))}
-              {nowAt !== null && (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 w-0.5 bg-brass"
-                  style={{ left: `${nowAt * 100}%` }}
-                />
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
+      </DndContext>
     </Panel>
   );
 }
@@ -311,9 +473,18 @@ function Agenda({
 }
 
 export function WorkshopSchedulePage() {
-  const { catalog, orders, loading, error } = useData();
+  const { source, snapshot, catalog, orders, loading, error } = useData();
   const [searchParams, setSearchParams] = useSearchParams();
   const [now, setNow] = useState(() => Date.now());
+
+  const [notice, setNotice] = useState<{ text: string; undo?: () => void } | null>(
+    null,
+  );
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 8_000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -342,6 +513,46 @@ export function WorkshopSchedulePage() {
   };
   const goTo = (key: string) => update({ date: key === todayKey ? null : key });
   const openOrder = (id: string) => update({ order: id });
+
+  const freeSlots = (block: BenchBlock) =>
+    freeSlotsByWatchmaker(
+      catalog,
+      block.order,
+      snapshot?.bookings ?? [],
+      dateKey,
+      new Date().toISOString(),
+    );
+  const moveBlock = async ({ order }: BenchBlock, target: DropTarget) => {
+    const name = catalog.watchmakers.find((w) => w.id === target.watchmakerId)?.name;
+    const place = `${name}, ${target.hour}:00`;
+    if (!target.free) {
+      setNotice({ text: `${order.number} stays where it was: ${place} is not free.` });
+      return;
+    }
+    const save = async (startsAt: string, watchmakerId: string) => {
+      try {
+        await source.moveOrder(order.id, startsAt, watchmakerId);
+        return true;
+      } catch (err) {
+        setNotice({
+          text: err instanceof Error ? err.message : 'The order could not be moved.',
+        });
+        return false;
+      }
+    };
+    if (!(await save(target.startsAt, target.watchmakerId))) return;
+    setNotice({
+      text: `${order.number} moved to ${place}`,
+      // A time that has passed cannot be booked again
+      undo:
+        Date.parse(order.startsAt) > Date.now()
+          ? () => {
+              setNotice(null);
+              void save(order.startsAt, order.watchmakerId);
+            }
+          : undefined,
+    });
+  };
 
   if (loading) {
     return <div className="py-12 text-sm text-muted">Loading schedule…</div>;
@@ -422,10 +633,12 @@ export function WorkshopSchedulePage() {
       {view === 'day' ? (
         <DayTimeline
           rows={schedule.rows}
-          openHour={openHourUtc}
-          closeHour={closeHourUtc}
+          studioHours={catalog.studioHours}
+          dateKey={dateKey}
           nowAt={nowAt}
           onOpen={openOrder}
+          freeSlots={freeSlots}
+          onMove={(block, target) => void moveBlock(block, target)}
         />
       ) : (
         <WeekGrid
@@ -439,6 +652,12 @@ export function WorkshopSchedulePage() {
         />
       )}
       <Agenda rows={schedule.rows} view={view} onOpen={openOrder} />
+
+      {notice && (
+        <Toast action={notice.undo && 'Undo'} onAction={notice.undo}>
+          {notice.text}
+        </Toast>
+      )}
 
       <OrderDrawer order={selected} onClose={() => update({ order: null })} />
     </div>

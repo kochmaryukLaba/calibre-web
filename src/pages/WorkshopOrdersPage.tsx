@@ -37,6 +37,7 @@ import {
   formatUtcDateTime,
 } from '../domain/format.ts';
 import { Panel } from '../components/ui/Panel.tsx';
+import { Toast } from '../components/ui/Toast.tsx';
 import { Button, LinkButton } from '../components/ui/Button.tsx';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog.tsx';
 import { OrderDrawer } from '../components/workshop/OrderDrawer.tsx';
@@ -703,21 +704,12 @@ export function WorkshopOrdersPage() {
       </div>
 
       {moved && (
-        <div
-          role="status"
-          className="fixed inset-x-4 bottom-5 z-30 mx-auto flex w-fit items-center gap-4 rounded-[8px] border border-line bg-raised px-4 py-2 text-sm text-text shadow-2xl"
+        <Toast
+          action="Undo"
+          onAction={() => void moveOrder(moved.id, moved.from, false)}
         >
-          <span>
-            {moved.number} moved to {ORDER_STATUS_LABELS[moved.to]}
-          </span>
-          <button
-            type="button"
-            onClick={() => void moveOrder(moved.id, moved.from, false)}
-            className="cursor-pointer py-1.5 font-medium text-brass hover:underline"
-          >
-            Undo
-          </button>
-        </div>
+          {moved.number} moved to {ORDER_STATUS_LABELS[moved.to]}
+        </Toast>
       )}
 
       <ConfirmDialog
