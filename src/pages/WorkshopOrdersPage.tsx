@@ -776,7 +776,8 @@ export function WorkshopOrdersPage() {
             ))}
           </div>
 
-          <DragOverlay>
+          {/* The default ending flies the copy back to the old column after a move */}
+          <DragOverlay dropAnimation={null}>
             {draggedOrder && (
               <div className="w-56">
                 <OrderCardContent
