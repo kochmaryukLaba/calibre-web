@@ -1,5 +1,6 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import { CATALOG } from './catalog.ts';
+import { JPEG_PREFIX, isAcceptedPhoto } from '../domain/photos.ts';
 import type {
   DataSource,
   GetSlotsRequest,
@@ -8,6 +9,7 @@ import type {
 } from './DataSource.ts';
 import {
   DataSourceError,
+  type AddPhotoInput,
   type Booking,
   type Catalog,
   type Client,
@@ -18,7 +20,10 @@ import {
   type OrderEvent,
   type OrderEventKind,
   type OrderStatus,
+  type PhotoStage,
   type ProposeWorkInput,
+  type StaffIdentity,
+  type StaffRole,
   type TimeSlot,
   type TimingStage,
   type UpdateOrderInput,
@@ -35,6 +40,14 @@ function mapRpcError(err: { message?: string; code?: string }): DataSourceError 
     return new DataSourceError(
       'slot_taken',
       'That time slot is no longer available. Please choose another slot.',
+    );
+  }
+  if (msg.includes('forbidden')) {
+    return new DataSourceError(
+      'forbidden',
+      msg.includes('sign in')
+        ? 'Sign in to the workshop first.'
+        : 'Your role cannot do that.',
     );
   }
   if (msg.includes('not_found')) {
@@ -193,6 +206,15 @@ interface DbSnapshot {
     data: OrderEvent['data'];
     created_at: string;
   }[];
+  photos: {
+    id: string;
+    booking_id: string;
+    stage: string;
+    caption: string;
+    asset: string | null;
+    created_at: string;
+  }[];
+  staff: { role: string; watchmaker_id: string | null } | null;
 }
 
 export function mapSnapshot(db: DbSnapshot): DataSnapshot {
@@ -254,6 +276,18 @@ export function mapSnapshot(db: DbSnapshot): DataSnapshot {
       data: e.data,
       createdAt: iso(e.created_at),
     })),
+    photos: db.photos.map((p) => ({
+      id: p.id,
+      bookingId: p.booking_id,
+      stage: p.stage as PhotoStage,
+      caption: p.caption,
+      asset: p.asset,
+      createdAt: iso(p.created_at),
+    })),
+    staff: db.staff && {
+      role: db.staff.role as StaffRole,
+      watchmakerId: db.staff.watchmaker_id,
+    },
   };
 }
 
@@ -624,6 +658,48 @@ export class SupabaseSource implements DataSource {
       p_booking_id: bookingId,
       p_serial: serial,
     });
+    if (error) throw mapRpcError(error);
+    this.emit();
+  }
+
+  async addPhoto(bookingId: string, input: AddPhotoInput): Promise<void> {
+    if (!isAcceptedPhoto(input.image)) {
+      throw new DataSourceError('validation', 'The photo must be a JPEG of up to 200 KB.');
+    }
+    const { error } = await this.client.rpc('add_photo', {
+      p_booking_id: bookingId,
+      p_stage: input.stage,
+      p_caption: input.caption,
+      p_image: input.image.slice(JPEG_PREFIX.length),
+    });
+    if (error) throw mapRpcError(error);
+    this.emit();
+  }
+
+  async removePhoto(photoId: string): Promise<void> {
+    const { error } = await this.client.rpc('remove_photo', { p_photo_id: photoId });
+    if (error) throw mapRpcError(error);
+    this.emit();
+  }
+
+  async getPhoto(photoId: string): Promise<string | null> {
+    const { data, error } = await this.client.rpc('get_photo', { p_photo_id: photoId });
+    if (error) throw mapRpcError(error);
+    return typeof data === 'string' ? JPEG_PREFIX + data : null;
+  }
+
+  async signIn(staff: StaffIdentity): Promise<void> {
+    const { error } = await this.client.rpc('sign_in_staff', {
+      p_demo_id: this.demoId,
+      p_role: staff.role,
+      p_watchmaker_id: staff.watchmakerId,
+    });
+    if (error) throw mapRpcError(error);
+    this.emit();
+  }
+
+  async signOut(): Promise<void> {
+    const { error } = await this.client.rpc('sign_out_staff', { p_demo_id: this.demoId });
     if (error) throw mapRpcError(error);
     this.emit();
   }

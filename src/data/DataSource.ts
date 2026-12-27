@@ -1,4 +1,5 @@
 import type {
+  AddPhotoInput,
   Booking,
   Catalog,
   CreateBookingInput,
@@ -6,6 +7,7 @@ import type {
   IntakeMarkKind,
   OrderStatus,
   ProposeWorkInput,
+  StaffIdentity,
   TimeSlot,
   TimingStage,
   UpdateOrderInput,
@@ -63,6 +65,13 @@ export interface DataSource {
   withdrawWork(requestId: string): Promise<void>;
   /** Workshop: record the serial number of the watch in this order. Empty clears it. */
   setWatchSerial(bookingId: string, serial: string): Promise<void>;
+  addPhoto(bookingId: string, input: AddPhotoInput): Promise<void>;
+  removePhoto(photoId: string): Promise<void>;
+  /** Data URL of an uploaded picture, null when it is gone */
+  getPhoto(photoId: string): Promise<string | null>;
+  /** The demo has no passwords: a visitor chooses who they are in the workshop. */
+  signIn(staff: StaffIdentity): Promise<void>;
+  signOut(): Promise<void>;
   resetDemo(): Promise<DataSnapshot>;
   subscribe(listener: () => void): () => void;
 }

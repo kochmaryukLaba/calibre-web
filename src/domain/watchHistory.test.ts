@@ -74,6 +74,7 @@ describe('watch history', () => {
       now: () => NOW,
     });
     const kestrane = async () => (await source.getSnapshot()).watches.find((w) => w.brand === 'Kestrane')!;
+    await source.signIn({ role: 'owner', watchmakerId: null });
     await source.setWatchSerial('bk-1040', ' ZN 100-7 ');
     expect((await kestrane()).serial).toBe('ZN 100-7');
     await expect(source.setWatchSerial('bk-1040', '?')).rejects.toMatchObject({ code: 'validation' });

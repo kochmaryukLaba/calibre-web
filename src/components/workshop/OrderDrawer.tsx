@@ -7,6 +7,8 @@ import {
 import { Link } from 'react-router';
 import { Check, Copy, FileText, Radar, X, Save, Trash2 } from 'lucide-react';
 import { useData } from '../../data/DataContext.tsx';
+import { useWorkshop } from '../../data/useWorkshop.ts';
+import { PhotosSection } from './PhotosSection.tsx';
 import { buildTrackUrl } from '../../data/trackUrl.ts';
 import { buildClientMessage } from '../../domain/clientMessage.ts';
 import { canWorkshopMove } from '../../domain/clientChanges.ts';
@@ -84,6 +86,7 @@ interface OrderDrawerProps {
 
 export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
   const { source, snapshot } = useData();
+  const { can } = useWorkshop();
   const [moving, setMoving] = useState(false);
   const moveButtonRef = useRef<HTMLButtonElement>(null);
   const [messageCopied, setMessageCopied] = useState(false);
@@ -176,6 +179,10 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
     }
   };
 
+  const canDesk = can('desk', order);
+  const canBench = can('bench', order);
+  const canEdit = can('order', order);
+  const canMove = canDesk && canWorkshopMove(order);
   const previewTotal = calculateDiscountedTotal(order.subtotal, discountPct);
   const isDirty = discountPct !== order.discountPct || notes !== order.notes;
 
@@ -399,7 +406,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
               </span>
               <select
                 value={order.status}
-                disabled={statusBusy || order.status === 'cancelled'}
+                disabled={statusBusy || !canEdit || order.status === 'cancelled'}
                 onChange={(e) =>
                   e.target.value === 'cancelled'
                     ? setConfirmCancel(true)
@@ -411,7 +418,10 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                   <option
                     key={st}
                     value={st}
-                    disabled={!canTransitionStatus(order.status, st)}
+                    disabled={
+                      !canTransitionStatus(order.status, st) ||
+                      (st === 'cancelled' && !canDesk)
+                    }
                   >
                     {ORDER_STATUS_LABELS[st]}
                   </option>
@@ -425,7 +435,7 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
               </div>
               <div className="flex items-baseline justify-between gap-3 text-sm text-text">
                 {order.watchmaker.name}
-                {canWorkshopMove(order) && (
+                {canMove && (
                   <button
                     ref={moveButtonRef}
                     type="button"
@@ -454,9 +464,10 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
             </div>
           </div>
 
-          {moving && canWorkshopMove(order) && (
+          {moving && canMove && (
             <MoveOrderPanel
-              key={order.id}
+              // Siblings need keys of their own, or React keeps the closed panel on screen
+              key={`move-${order.id}`}
               order={order}
               onMoved={() => {
                 setMoving(false);
@@ -512,73 +523,89 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
             </ul>
           </div>
 
-          <WorkRequestsSection key={order.id} order={order} />
+          <WorkRequestsSection key={order.id} order={order} editable={canBench} />
+
+          <PhotosSection
+            key={`photos-${order.id}`}
+            order={order}
+            editable={canEdit}
+          />
 
           {/* Discount (0-30%) & Internal Notes */}
-          <div className="space-y-4 rounded-[10px] border border-white/[0.06] bg-bg/60 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <label className="flex items-center gap-3 text-xs">
-                <span className="font-medium uppercase tracking-wider text-muted">
-                  Discount (0–30%)
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  max={30}
-                  step={1}
-                  value={discountPct}
-                  onChange={(e) => {
-                    const n = Math.max(
-                      0,
-                      Math.min(30, Math.trunc(Number(e.target.value) || 0)),
-                    );
-                    setDiscountPct(n);
-                  }}
-                  className="w-20 rounded-[6px] border border-line bg-raised px-2.5 py-1.5 font-mono text-sm text-text tabular-nums"
-                />
-                <span className="font-mono text-muted">%</span>
-              </label>
+          {!canDesk && order.notes && (
+            <div className="space-y-1.5 text-sm">
+              <div className="text-xs font-medium uppercase tracking-wider text-muted">
+                Note for the team
+              </div>
+              <p className="text-text">{order.notes}</p>
+            </div>
+          )}
+          {canDesk && (
+            <div className="space-y-4 rounded-[10px] border border-white/[0.06] bg-bg/60 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <label className="flex items-center gap-3 text-xs">
+                  <span className="font-medium uppercase tracking-wider text-muted">
+                    Discount (0–30%)
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={30}
+                    step={1}
+                    value={discountPct}
+                    onChange={(e) => {
+                      const n = Math.max(
+                        0,
+                        Math.min(30, Math.trunc(Number(e.target.value) || 0)),
+                      );
+                      setDiscountPct(n);
+                    }}
+                    className="w-20 rounded-[6px] border border-line bg-raised px-2.5 py-1.5 font-mono text-sm text-text tabular-nums"
+                  />
+                  <span className="font-mono text-muted">%</span>
+                </label>
 
-              <div className="text-right font-mono tabular-nums">
-                {discountPct > 0 && (
-                  <div className="text-[11px] text-muted line-through">
-                    {formatCurrency(order.subtotal)}
+                <div className="text-right font-mono tabular-nums">
+                  {discountPct > 0 && (
+                    <div className="text-[11px] text-muted line-through">
+                      {formatCurrency(order.subtotal)}
+                    </div>
+                  )}
+                  <div className="text-lg font-semibold text-brass">
+                    <RollingMoney value={previewTotal} />
                   </div>
-                )}
-                <div className="text-lg font-semibold text-brass">
-                  <RollingMoney value={previewTotal} />
                 </div>
               </div>
-            </div>
 
-            <label className="block space-y-1.5">
-              <span className="text-xs font-medium uppercase tracking-wider text-muted">
-                Note for the team
-              </span>
-              <textarea
-                rows={2}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="The client does not see this"
-                className="w-full rounded-[6px] border border-line bg-raised px-3 py-2 text-sm text-text"
-              />
-            </label>
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium uppercase tracking-wider text-muted">
+                  Note for the team
+                </span>
+                <textarea
+                  rows={2}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="The client does not see this"
+                  className="w-full rounded-[6px] border border-line bg-raised px-3 py-2 text-sm text-text"
+                />
+              </label>
 
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-status-ready">
-                {saveMessage ?? ''}
-              </span>
-              <Button
-                variant="primary"
-                size="sm"
-                disabled={!isDirty || saving}
-                onClick={handleSaveDetails}
-              >
-                <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                {saving ? 'Saving…' : 'Save changes'}
-              </Button>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-status-ready">
+                  {saveMessage ?? ''}
+                </span>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={!isDirty || saving}
+                  onClick={handleSaveDetails}
+                >
+                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  {saving ? 'Saving…' : 'Save changes'}
+                </Button>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Interactive Intake Defect Schematic */}
           <div className="space-y-3">
@@ -653,7 +680,10 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
           </div>
 
           {/* Interactive Timegrapher Readings Before / After */}
-          <div className="space-y-3 rounded-[10px] border border-white/[0.06] bg-bg/60 p-4">
+          <fieldset
+            disabled={!canBench}
+            className="min-w-0 space-y-3 rounded-[10px] border border-white/[0.06] bg-bg/60 p-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-medium uppercase tracking-wider text-muted">
                 Timing test, before and after
@@ -800,17 +830,19 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
                     ? ''
                     : 'Not tested after service yet.')}
               </p>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={timingSaving}
-                onClick={handleSaveTiming}
-              >
-                <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                {timingSaving ? 'Saving…' : 'Save timing'}
-              </Button>
+              {canBench && (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={timingSaving}
+                  onClick={handleSaveTiming}
+                >
+                  <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                  {timingSaving ? 'Saving…' : 'Save timing'}
+                </Button>
+              )}
             </div>
-          </div>
+          </fieldset>
 
           <OrderHistorySection key={`history-${order.id}`} order={order} />
         </div>

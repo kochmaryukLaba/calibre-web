@@ -66,6 +66,7 @@ describe('Supabase additional work and client changes (PGlite)', () => {
     `);
     for (const file of migrations) await db.exec(read(`migrations/${file}`));
     demoId = (await one<{ id: string }>(OWNER, 'SELECT id FROM public.start_demo()')).id;
+    await one(OWNER, 'SELECT public.sign_in_staff($1, $2)', [demoId, 'owner']);
   }, 30_000);
   afterAll(() => db.close());
 

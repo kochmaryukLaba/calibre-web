@@ -106,6 +106,7 @@ describe('Demo seeds & LocalSource', () => {
     ).rejects.toMatchObject({ code: 'slot_taken' } satisfies Partial<DataSourceError>);
 
     // Status transition sets and clears deliveredAt
+    await source.signIn({ role: 'owner', watchmakerId: null });
     const delivered = await source.setStatus(created.id, 'delivered');
     expect(delivered.status).toBe('delivered');
     expect(delivered.deliveredAt).toBe('2026-12-25T09:00:00.000Z');

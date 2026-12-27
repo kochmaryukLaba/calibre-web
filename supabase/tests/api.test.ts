@@ -47,6 +47,7 @@ describe('Public API: HTTP gateway on a real database', () => {
   beforeAll(async () => {
     pg = await createDatabase();
     demoId = (await pg.query<{ id: string }>('authenticated', OWNER, 'SELECT id FROM public.start_demo()'))[0].id;
+    await pg.query('authenticated', OWNER, 'SELECT public.sign_in_staff($1, $2)', [demoId, 'owner']);
     writeKey = (await createKey(OWNER, demoId, 'write')).key;
     readKey = (await createKey(OWNER, demoId, 'read')).key;
     handle = createGateway(async (key, operation, args) =>
@@ -168,6 +169,7 @@ describe('Public API: HTTP gateway on a real database', () => {
     expect((await send('PATCH', '/v1/orders/CS-1035', { key: readKey, body: { notes: 'x' } })).status).toBe(403);
 
     const other = (await pg.query<{ id: string }>('authenticated', OTHER, 'SELECT id FROM public.start_demo()'))[0].id;
+    await pg.query('authenticated', OTHER, 'SELECT public.sign_in_staff($1, $2)', [other, 'owner']);
     await expect(createKey(OTHER, demoId, 'write')).rejects.toThrow(/not_found/);
     const foreign = await createKey(OTHER, other, 'write');
     const mine = (await send('GET', '/v1/orders?limit=100')).body.data.map((o: { number: string }) => o.number);

@@ -163,6 +163,39 @@ async function main() {
   }
   console.log('PASS: The order keeps the watch finish');
 
+  // Roles: a client cannot run the workshop, a watchmaker works with their own orders only
+  const signIn = async (role, watchmakerId = null) => {
+    const { error } = await clientA.rpc('sign_in_staff', {
+      p_demo_id: demoA.id,
+      p_role: role,
+      p_watchmaker_id: watchmakerId,
+    });
+    if (error) throw error;
+  };
+  const start = () => clientA.rpc('set_status', { p_booking_id: created.id, p_status: 'diagnostics' });
+  const addPhoto = () =>
+    clientA.rpc('add_photo', {
+      p_booking_id: created.id,
+      p_stage: 'intake',
+      p_caption: 'Cloud check',
+      p_image: `/9j/${'A'.repeat(200)}`,
+    });
+  const refused = [await start(), await addPhoto()];
+  await signIn('watchmaker', 'claire');
+  refused.push(await start(), await addPhoto());
+  if (refused.some(({ error }) => !error?.message.includes('forbidden'))) {
+    throw new Error('SECURITY FAILURE: a role did more than it may');
+  }
+  await signIn('reception');
+  const { data: photoId, error: photoErr } = await addPhoto();
+  if (photoErr) throw photoErr;
+  const { data: picture } = await clientA.rpc('get_photo', { p_photo_id: photoId });
+  const { data: stolen } = await clientB.rpc('get_photo', { p_photo_id: photoId });
+  if (picture !== `/9j/${'A'.repeat(200)}` || stolen !== null) {
+    throw new Error('A photo is lost or visible to a stranger');
+  }
+  console.log('PASS: Roles are enforced, a photo is stored and private to its session');
+
   // The workshop hands the order to another watchmaker at another time
   const { data: moved, error: moveErr } = await clientA
     .rpc('move_order', {

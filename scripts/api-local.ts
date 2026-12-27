@@ -9,6 +9,7 @@ const VISITOR = '11111111-1111-4111-8111-111111111111';
 
 const { query } = await createDatabase();
 const [demo] = await query<{ id: string }>('authenticated', VISITOR, 'SELECT id FROM public.start_demo()');
+await query('authenticated', VISITOR, 'SELECT public.sign_in_staff($1, $2)', [demo.id, 'owner']);
 const [{ created }] = await query<{ created: { key: string } }>(
   'authenticated',
   VISITOR,

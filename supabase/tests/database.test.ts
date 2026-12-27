@@ -38,6 +38,7 @@ describe('Database: history, retries and server-side reads', () => {
   beforeAll(async () => {
     pg = await createDatabase();
     demoId = (await as<{ id: string }>(OWNER, 'SELECT id FROM public.start_demo()'))[0].id;
+    await as(OWNER, 'SELECT public.sign_in_staff($1, $2)', [demoId, 'owner']);
   }, 60_000);
   afterAll(() => pg.close());
 

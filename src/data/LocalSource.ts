@@ -6,6 +6,15 @@ import type {
   TimingReadingInput,
 } from './DataSource.ts';
 import { createDemoSnapshot } from './seed.ts';
+import { createPhotoStore, type PhotoStore } from './photoStore.ts';
+import { canStaff, type StaffPermission } from '../domain/staff.ts';
+import {
+  PHOTOS_PER_ORDER,
+  PHOTOS_PER_SESSION,
+  PHOTO_CAPTION_MAX,
+  canChangePhotos,
+  isAcceptedPhoto,
+} from '../domain/photos.ts';
 import { canTransitionStatus } from '../domain/kpi.ts';
 import { diffOrderEvents, reconstructOrderEvents } from '../domain/orderEvents.ts';
 import {
@@ -33,12 +42,14 @@ import {
 } from '../domain/schedule.ts';
 import {
   DataSourceError,
+  type AddPhotoInput,
   type Booking,
   type Catalog,
   type CreateBookingInput,
   type DataSnapshot,
   type OrderStatus,
   type ProposeWorkInput,
+  type StaffIdentity,
   type TimeSlot,
   type UpdateOrderInput,
   type WorkDecision,
@@ -63,6 +74,7 @@ export interface StorageLike {
 export interface LocalSourceOptions {
   catalog?: Catalog;
   storage?: StorageLike;
+  photos?: PhotoStore;
   storageKey?: string;
   channelName?: string;
   now?: () => string;
@@ -132,6 +144,7 @@ export class LocalSource implements DataSource {
   private readonly catalog: Catalog;
   private readonly storage: StorageLike;
   private readonly storageKey: string;
+  private readonly photos: PhotoStore;
   private readonly now: () => string;
   private readonly listeners = new Set<() => void>();
   private channel: BroadcastChannel | null = null;
@@ -140,6 +153,7 @@ export class LocalSource implements DataSource {
   constructor(options: LocalSourceOptions = {}) {
     this.catalog = options.catalog ?? CATALOG;
     this.storageKey = options.storageKey ?? LOCAL_STORAGE_KEY;
+    this.photos = options.photos ?? createPhotoStore();
     this.now = options.now ?? (() => new Date().toISOString());
     this.storage =
       options.storage ??
@@ -205,6 +219,8 @@ export class LocalSource implements DataSource {
         ) {
           // Sessions saved by earlier versions keep their data
           parsed.snapshot.workRequests ??= [];
+          parsed.snapshot.photos ??= [];
+          parsed.snapshot.staff ??= null;
           for (const watch of parsed.snapshot.watches) {
             watch.serial ??= '';
             watch.finish ??= '';
@@ -224,6 +240,21 @@ export class LocalSource implements DataSource {
     const fresh = createDemoSnapshot(this.catalog, this.now());
     this.writeSnapshot(fresh, false);
     return fresh;
+  }
+
+  /** The same check as private.assert_staff in the database. */
+  private assertStaff(
+    snapshot: DataSnapshot,
+    booking: Booking,
+    permission: StaffPermission,
+  ): void {
+    if (canStaff(snapshot.staff, permission, booking)) return;
+    throw new DataSourceError(
+      'forbidden',
+      snapshot.staff
+        ? 'Your role cannot do that.'
+        : 'Sign in to the workshop first.',
+    );
   }
 
   /** Saves a change of the current session and adds what changed to the order history. */
@@ -446,6 +477,7 @@ export class LocalSource implements DataSource {
     if (!booking) {
       throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
     }
+    this.assertStaff(snapshot, booking, 'desk');
     if (!canWorkshopMove(booking)) {
       throw new DataSourceError(
         'validation',
@@ -513,9 +545,9 @@ export class LocalSource implements DataSource {
 
   async cancelBooking(bookingId: string): Promise<Booking> {
     const snapshot = this.readSnapshot();
-    this.findChangeableBooking(snapshot, bookingId).cancelledByClient = true;
-    this.writeSnapshot(snapshot, false);
-    return this.setStatus(bookingId, 'cancelled');
+    const booking = this.findChangeableBooking(snapshot, bookingId);
+    booking.cancelledByClient = true;
+    return this.applyStatus(snapshot, booking, 'cancelled');
   }
 
   async setStatus(bookingId: string, status: OrderStatus): Promise<Booking> {
@@ -524,7 +556,15 @@ export class LocalSource implements DataSource {
     if (!booking) {
       throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
     }
+    this.assertStaff(snapshot, booking, status === 'cancelled' ? 'desk' : 'order');
+    return this.applyStatus(snapshot, booking, status);
+  }
 
+  private applyStatus(
+    snapshot: DataSnapshot,
+    booking: Booking,
+    status: OrderStatus,
+  ): Booking {
     if (!canTransitionStatus(booking.status, status)) {
       throw new DataSourceError(
         'validation',
@@ -533,7 +573,7 @@ export class LocalSource implements DataSource {
     }
 
     const requests = snapshot.workRequests.filter(
-      (r) => r.bookingId === bookingId,
+      (r) => r.bookingId === booking.id,
     );
     if (isBlockedByPendingWork(status, requests)) {
       throw new DataSourceError(
@@ -563,6 +603,7 @@ export class LocalSource implements DataSource {
     if (!booking) {
       throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
     }
+    this.assertStaff(snapshot, booking, 'desk');
 
     const nextDiscount =
       input.discountPct !== undefined ? input.discountPct : booking.discountPct;
@@ -644,10 +685,11 @@ export class LocalSource implements DataSource {
     marks: IntakeMarkInput[],
   ): Promise<void> {
     const snapshot = this.readSnapshot();
-    const exists = snapshot.bookings.some((b) => b.id === bookingId);
-    if (!exists) {
+    const booking = snapshot.bookings.find((b) => b.id === bookingId);
+    if (!booking) {
       throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
     }
+    this.assertStaff(snapshot, booking, 'order');
 
     snapshot.intakeMarks = snapshot.intakeMarks.filter(
       (m) => m.bookingId !== bookingId,
@@ -672,10 +714,11 @@ export class LocalSource implements DataSource {
     readings: TimingReadingInput[],
   ): Promise<void> {
     const snapshot = this.readSnapshot();
-    const exists = snapshot.bookings.some((b) => b.id === bookingId);
-    if (!exists) {
+    const booking = snapshot.bookings.find((b) => b.id === bookingId);
+    if (!booking) {
       throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
     }
+    this.assertStaff(snapshot, booking, 'bench');
 
     const nowIso = this.now();
     for (const r of readings) {
@@ -716,6 +759,7 @@ export class LocalSource implements DataSource {
     if (!booking || !watch) {
       throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
     }
+    this.assertStaff(snapshot, booking, 'bench');
     if (!canProposeWork(booking.status)) {
       throw new DataSourceError(
         'validation',
@@ -862,7 +906,8 @@ export class LocalSource implements DataSource {
 
   async withdrawWork(requestId: string): Promise<void> {
     const snapshot = this.readSnapshot();
-    const { request } = this.findPendingWork(snapshot, requestId);
+    const { request, booking } = this.findPendingWork(snapshot, requestId);
+    this.assertStaff(snapshot, booking, 'bench');
     request.status = 'withdrawn';
     request.decidedAt = this.now();
     snapshot.session.revision += 1;
@@ -873,16 +918,92 @@ export class LocalSource implements DataSource {
     const snapshot = this.readSnapshot();
     const booking = snapshot.bookings.find((b) => b.id === bookingId);
     const watch = snapshot.watches.find((w) => w.id === booking?.watchId);
-    if (!watch) {
+    if (!booking || !watch) {
       throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
     }
+    this.assertStaff(snapshot, booking, 'order');
     watch.serial = validateSerial(serial);
     snapshot.session.revision += 1;
     this.commit(snapshot);
   }
 
+  async addPhoto(bookingId: string, input: AddPhotoInput): Promise<void> {
+    const snapshot = this.readSnapshot();
+    const booking = snapshot.bookings.find((b) => b.id === bookingId);
+    if (!booking) {
+      throw new DataSourceError('not_found', `Order ${bookingId} not found.`);
+    }
+    this.assertStaff(snapshot, booking, 'order');
+    if (!canChangePhotos(booking.status)) {
+      throw new DataSourceError('validation', 'Photos of a closed order cannot be changed.');
+    }
+    const caption = input.caption.trim();
+    if (caption.length > PHOTO_CAPTION_MAX || !isAcceptedPhoto(input.image)) {
+      throw new DataSourceError('validation', 'The photo must be a JPEG of up to 200 KB.');
+    }
+    if (
+      snapshot.photos.filter((p) => p.bookingId === bookingId).length >= PHOTOS_PER_ORDER ||
+      snapshot.photos.filter((p) => p.asset === null).length >= PHOTOS_PER_SESSION
+    ) {
+      throw new DataSourceError(
+        'validation',
+        `A demo keeps up to ${PHOTOS_PER_ORDER} photos per order and ${PHOTOS_PER_SESSION} in total.`,
+      );
+    }
+
+    const id = makeId('photo');
+    await this.photos.set(id, input.image);
+    // Saving the picture took a moment, so take the session as it is now
+    const latest = this.readSnapshot();
+    latest.photos.push({
+      id,
+      bookingId,
+      stage: input.stage,
+      caption,
+      asset: null,
+      createdAt: this.now(),
+    });
+    latest.session.revision += 1;
+    this.commit(latest);
+  }
+
+  async removePhoto(photoId: string): Promise<void> {
+    const snapshot = this.readSnapshot();
+    const photo = snapshot.photos.find((p) => p.id === photoId);
+    const booking = snapshot.bookings.find((b) => b.id === photo?.bookingId);
+    if (!photo || !booking) {
+      throw new DataSourceError('not_found', 'Photo not found.');
+    }
+    this.assertStaff(snapshot, booking, 'order');
+    if (!canChangePhotos(booking.status)) {
+      throw new DataSourceError('validation', 'Photos of a closed order cannot be changed.');
+    }
+    snapshot.photos = snapshot.photos.filter((p) => p.id !== photoId);
+    snapshot.session.revision += 1;
+    this.commit(snapshot);
+    await this.photos.remove(photoId);
+  }
+
+  getPhoto(photoId: string): Promise<string | null> {
+    return this.photos.get(photoId);
+  }
+
+  async signIn(staff: StaffIdentity): Promise<void> {
+    const known = this.catalog.watchmakers.some((w) => w.id === staff.watchmakerId);
+    if (staff.role === 'watchmaker' ? !known : staff.watchmakerId !== null) {
+      throw new DataSourceError('validation', 'Choose a person from the list.');
+    }
+    this.writeSnapshot({ ...this.readSnapshot(), staff }, true);
+  }
+
+  async signOut(): Promise<void> {
+    this.writeSnapshot({ ...this.readSnapshot(), staff: null }, true);
+  }
+
   async resetDemo(): Promise<DataSnapshot> {
-    const fresh = createDemoSnapshot(this.catalog, this.now());
+    const { staff } = this.readSnapshot();
+    const fresh = { ...createDemoSnapshot(this.catalog, this.now()), staff };
+    await this.photos.clear().catch(() => undefined);
     this.writeSnapshot(fresh, true);
     return structuredClone(fresh);
   }

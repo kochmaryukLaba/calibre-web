@@ -1,3 +1,4 @@
+import { sortPhotos } from './photos.ts';
 import type { Catalog, DataSnapshot, OrderView } from './types.ts';
 
 export function buildOrderViews(
@@ -51,6 +52,13 @@ export function buildOrderViews(
     list.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   }
 
+  const photosByBooking = new Map<string, DataSnapshot['photos']>();
+  for (const photo of sortPhotos(snapshot.photos)) {
+    const list = photosByBooking.get(photo.bookingId);
+    if (list) list.push(photo);
+    else photosByBooking.set(photo.bookingId, [photo]);
+  }
+
   const eventsByBooking = new Map<string, DataSnapshot['orderEvents']>();
   for (const event of snapshot.orderEvents) {
     const list = eventsByBooking.get(event.bookingId);
@@ -95,6 +103,7 @@ export function buildOrderViews(
         timingReadings: readingsByBooking.get(booking.id) ?? [],
         workRequests: requestsByBooking.get(booking.id) ?? [],
         events: eventsByBooking.get(booking.id) ?? [],
+        photos: photosByBooking.get(booking.id) ?? [],
         totalMinutes,
       };
     })

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { Search } from 'lucide-react';
-import { useData } from '../../data/DataContext.tsx';
+import { useWorkshop } from '../../data/useWorkshop.ts';
+import { canOpenPage } from '../../domain/staff.ts';
 import { quickSearch } from '../../domain/quickSearch.ts';
 
 /** Workshop search over orders, clients and pages: a button and Ctrl+K. */
@@ -28,7 +29,7 @@ export function QuickSearch() {
         aria-label="Search orders, clients and pages"
         aria-keyshortcuts="Control+K Meta+K"
         title="Search (Ctrl+K)"
-        className="-mr-3 ml-auto inline-flex h-11 w-11 items-center justify-center text-muted transition-colors hover:text-text cursor-pointer"
+        className="inline-flex h-11 w-9 sm:w-11 items-center justify-center text-muted transition-colors hover:text-text cursor-pointer"
       >
         <Search className="h-4 w-4" aria-hidden="true" />
       </button>
@@ -38,12 +39,15 @@ export function QuickSearch() {
 }
 
 function SearchDialog({ onClose }: { onClose: () => void }) {
-  const { orders } = useData();
+  const { orders, staff } = useWorkshop();
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-  const hits = useMemo(() => quickSearch(orders, query), [orders, query]);
+  const hits = useMemo(
+    () => quickSearch(orders, query, (page) => canOpenPage(staff, page)),
+    [orders, query, staff],
+  );
   const current = Math.min(active, hits.length - 1);
 
   useEffect(() => {

@@ -23,6 +23,8 @@ interface DataContextValue {
   orders: OrderView[];
   kpi: WorkshopKpi | null;
   loading: boolean;
+  /** The shared session is still being looked for */
+  connecting: boolean;
   error: string | null;
   refresh: () => Promise<void>;
   resetDemo: () => Promise<void>;
@@ -42,6 +44,13 @@ export function DataProvider({
   const [snapshot, setSnapshot] = useState<DataSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [connecting, setConnecting] = useState(
+    () =>
+      !providedSource &&
+      Boolean(import.meta.env.VITE_SUPABASE_URL?.trim()) &&
+      Boolean(import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()),
+  );
 
   // Boot-time cloud auto-detection with 4s fallback to LocalSource
   useEffect(() => {
@@ -64,8 +73,12 @@ export function DataProvider({
     let active = true;
     void createBootDataSource(pairCode).then((resolved) => {
       stopWatching();
-      if (resolved.mode !== 'cloud') return;
+      if (resolved.mode !== 'cloud') {
+        if (active) setConnecting(false);
+        return;
+      }
       if (!active || (changedLocally && !pairCode)) {
+        if (active) setConnecting(false);
         (resolved as SupabaseSource).dispose();
         return;
       }
@@ -104,6 +117,7 @@ export function DataProvider({
         .then((next) => {
           if (!active) return;
           setSnapshot(next);
+          if (source.mode === 'cloud') setConnecting(false);
           setError(null);
           setLoading(false);
         })
@@ -113,6 +127,7 @@ export function DataProvider({
             err instanceof Error ? err.message : 'Failed to load demo data.',
           );
           setLoading(false);
+          setConnecting(false);
         });
     };
 
@@ -162,11 +177,12 @@ export function DataProvider({
       orders,
       kpi,
       loading,
+      connecting,
       error,
       refresh: loadSnapshot,
       resetDemo,
     }),
-    [source, snapshot, orders, kpi, loading, error, loadSnapshot, resetDemo],
+    [source, snapshot, orders, kpi, loading, connecting, error, loadSnapshot, resetDemo],
   );
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>;

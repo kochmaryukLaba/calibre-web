@@ -14,6 +14,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
+import { useWorkshop } from '../data/useWorkshop.ts';
 import {
   buildBenchSchedule,
   parseDateKey,
@@ -159,7 +160,9 @@ function TimelineBlock({
   block: BenchBlock;
   onOpen: (id: string) => void;
 }) {
-  const movable = canWorkshopMove(block.order) && !block.continuesFromPreviousDay;
+  const { can } = useWorkshop();
+  const movable =
+    can('desk', block.order) && canWorkshopMove(block.order) && !block.continuesFromPreviousDay;
   const { listeners, setNodeRef, transform, isDragging } = useDraggable({
     id: block.order.id,
     data: { block },
@@ -473,7 +476,8 @@ function Agenda({
 }
 
 export function WorkshopSchedulePage() {
-  const { source, snapshot, catalog, orders, loading, error } = useData();
+  const { source, snapshot, catalog, loading, error } = useData();
+  const { staff, orders } = useWorkshop();
   const [searchParams, setSearchParams] = useSearchParams();
   const [now, setNow] = useState(() => Date.now());
 
@@ -499,8 +503,16 @@ export function WorkshopSchedulePage() {
   const { openHourUtc, closeHourUtc } = catalog.studioHours;
 
   const schedule = useMemo(
-    () => buildBenchSchedule(catalog, orders, dateKey, step),
-    [catalog, orders, dateKey, step],
+    () => {
+      const own = catalog.watchmakers.filter((w) => w.id === staff?.watchmakerId);
+      return buildBenchSchedule(
+        own.length > 0 ? { ...catalog, watchmakers: own } : catalog,
+        orders,
+        dateKey,
+        step,
+      );
+    },
+    [catalog, staff, orders, dateKey, step],
   );
 
   const update = (changes: Record<string, string | null>) => {

@@ -30,14 +30,20 @@ const REQUEST_STYLE: Record<WorkRequestStatus, string> = {
 };
 
 /** Workshop's side of additional work. Render with key={order.id}. */
-export function WorkRequestsSection({ order }: { order: OrderView }) {
+export function WorkRequestsSection({
+  order,
+  editable,
+}: {
+  order: OrderView;
+  editable: boolean;
+}) {
   const { source, catalog } = useData();
   const [selected, setSelected] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const canPropose = canProposeWork(order.status);
+  const canPropose = editable && canProposeWork(order.status);
   if (!canPropose && order.workRequests.length === 0) return null;
 
   const options = listProposableWork(
@@ -118,7 +124,7 @@ export function WorkRequestsSection({ order }: { order: OrderView }) {
                   </span>
                 )}
               </span>
-              {request.status === 'pending' && (
+              {editable && request.status === 'pending' && (
                 <Button
                   variant="ghost"
                   size="sm"

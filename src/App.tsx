@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { DataProvider } from './data/DataContext.tsx';
+import { WorkshopGate } from './components/workshop/WorkshopGate.tsx';
 import { AppLayout } from './components/layout/AppLayout.tsx';
 import { HomePage } from './pages/HomePage.tsx';
 import { NotFoundPage } from './pages/NotFoundPage.tsx';
@@ -82,19 +83,21 @@ export function App() {
                 path="/book/confirmed/:id"
                 element={<BookingConfirmedPage />}
               />
-              <Route path="/workshop" element={<WorkshopOrdersPage />} />
-              <Route
-                path="/workshop/overview"
-                element={<WorkshopOverviewPage />}
-              />
-              <Route
-                path="/workshop/schedule"
-                element={<WorkshopSchedulePage />}
-              />
-              <Route
-                path="/workshop/clients"
-                element={<WorkshopClientsPage />}
-              />
+              <Route element={<WorkshopGate />}>
+                <Route path="/workshop" element={<WorkshopOrdersPage />} />
+                <Route
+                  path="/workshop/overview"
+                  element={<WorkshopOverviewPage />}
+                />
+                <Route
+                  path="/workshop/schedule"
+                  element={<WorkshopSchedulePage />}
+                />
+                <Route
+                  path="/workshop/clients"
+                  element={<WorkshopClientsPage />}
+                />
+              </Route>
               <Route path="*" element={<NotFoundPage />} />
             </Route>
           </Routes>

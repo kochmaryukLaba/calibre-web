@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { LocalSource } from '../../src/data/LocalSource.ts';
 import { SupabaseSource } from '../../src/data/SupabaseSource.ts';
 import type { DataSource } from '../../src/data/DataSource.ts';
-import { DataSourceError, type DataSnapshot } from '../../src/domain/types.ts';
+import { DataSourceError, type DataSnapshot, type StaffRole } from '../../src/domain/types.ts';
 import { createDatabase, type TestDatabase } from '../testing/database.ts';
 
 /**
@@ -57,6 +57,7 @@ function comparable(s: DataSnapshot) {
   const at = (iso: string | null) => (BEFORE_TODAY(iso) ? iso : iso && 'now');
   return {
     nextNumber: s.session.nextNumber,
+    staff: s.staff,
     clients: s.clients.map((c) => `${c.name} ${c.phone}`).sort(),
     watches: s.watches.map((w) => `${w.brand} ${w.model} ${w.serial}`).sort(),
     bookings: [...s.bookings].sort((a, b) => a.number.localeCompare(b.number)).map((b) => ({
@@ -70,6 +71,7 @@ function comparable(s: DataSnapshot) {
       marks: of(s.intakeMarks, b.id, (m) => [m.x, m.y, m.kind, m.note]),
       timing: of(s.timingReadings, b.id, (t) => [t.stage, t.rateSpd, t.amplitudeDeg, t.beatErrorMs, t.waterAtm]),
       work: of(s.workRequests, b.id, (r) => [r.serviceId, r.zoneId, r.price, r.minutes, r.note, r.status, r.decidedAt !== null]),
+      photos: of(s.photos, b.id, (p) => [p.stage, p.caption, p.asset]),
       events: of(s.orderEvents, b.id, (e) => [e.kind, e.actor, Object.entries(e.data)
         .map(([k, v]) => [k, typeof v === 'string' && /^\d{4}-/.test(v) ? Date.parse(v) : v])
         .sort((x, y) => String(x[0]).localeCompare(String(y[0])))]),
@@ -91,6 +93,9 @@ const order = (startsAt: string, watchmakerId = 'claire') => ({
   items: [{ serviceId: 'overhaul', zoneId: 'movement' as const }, { serviceId: 'pressure_test', zoneId: null }],
 });
 
+const PHOTO = `data:image/jpeg;base64,/9j/${'A'.repeat(200)}`;
+const as = (role: StaffRole, watchmakerId: string | null = null) => (s: DataSource) => s.signIn({ role, watchmakerId });
+
 type Step = [name: string, run: (source: DataSource) => Promise<unknown>];
 const STEPS: Step[] = [
   ['free times of any watchmaker', (s) => s.getSlots({ dateUtc: day(9, 0).slice(0, 10), durationMinutes: 410, watchmakerId: 'any' })],
@@ -100,6 +105,27 @@ const STEPS: Step[] = [
   ['refuse a malformed finish', (s) => s.createBooking({ ...order(day(12, 12)), watchFinish: '<b>' })],
   ['refuse a service on the wrong part', (s) => s.createBooking({ ...order(day(12, 12)), items: [{ serviceId: 'overhaul', zoneId: 'dial' }] })],
   ['move the visit', async (s) => { await s.rescheduleBooking(await id(s, 'CS-1041'), day(10, 11)); }],
+  ['refuse workshop work to a client', async (s) => s.setStatus(await id(s, 'CS-1041'), 'diagnostics')],
+  ['refuse photos to a client', async (s) => s.addPhoto(await id(s, 'CS-1041'), { stage: 'intake', caption: '', image: PHOTO })],
+  ['refuse an unknown watchmaker at sign-in', as('watchmaker', 'nobody')],
+  ['refuse a watchmaker without a name', as('watchmaker')],
+  ['sign in at the front desk', as('reception')],
+  ['refuse timing to the front desk', async (s) => s.saveTimingReadings(await id(s, 'CS-1041'), [])],
+  ['refuse extra work to the front desk', async (s) => s.proposeWork(await id(s, 'CS-1035'), { serviceId: 'dial_restore', zoneId: 'dial', note: 'Loose index' })],
+  ['front desk adds a photo', async (s) => s.addPhoto(await id(s, 'CS-1041'), { stage: 'intake', caption: ' Crown side ', image: PHOTO })],
+  ['the photo comes back unchanged', async (s) => { const p = (await s.getSnapshot()).photos.find((x) => x.caption === 'Crown side')!; return s.getPhoto(p.id); }],
+  ['refuse a file that is not a JPEG', async (s) => s.addPhoto(await id(s, 'CS-1041'), { stage: 'intake', caption: '', image: PHOTO.replace('/9j/', 'AAAA') })],
+  ['refuse a photo for a closed order', async (s) => s.addPhoto(await id(s, 'CS-1031'), { stage: 'finished', caption: '', image: PHOTO })],
+  ['front desk removes the photo', async (s) => s.removePhoto((await s.getSnapshot()).photos.find((x) => x.caption === 'Crown side')!.id)],
+  ['sign in as a watchmaker', as('watchmaker', 'henrik')],
+  ['refuse the order of a colleague', async (s) => s.saveIntakeMarks(await id(s, 'CS-1041'), [])],
+  ['refuse prices to a watchmaker', async (s) => s.updateOrder(await id(s, 'CS-1035'), { discountPct: 30 })],
+  ['refuse moving to a watchmaker', async (s) => s.moveOrder(await id(s, 'CS-1040'), day(14, 11), 'henrik')],
+  ['refuse cancelling to a watchmaker', async (s) => s.setStatus(await id(s, 'CS-1040'), 'cancelled')],
+  ['watchmaker measures an order of their own', async (s) => s.saveTimingReadings(await id(s, 'CS-1035'), [{ stage: 'after', rateSpd: 1.2, amplitudeDeg: 290, beatErrorMs: 0.2, waterAtm: 10 }])],
+  ['sign out', (s) => s.signOut()],
+  ['refuse a serial number after signing out', async (s) => s.setWatchSerial(await id(s, 'CS-1038'), 'HW 555-01')],
+  ['sign in as the owner', as('owner')],
   ['discount and other work', async (s) => { await s.updateOrder(await id(s, 'CS-1041'), { discountPct: 10, notes: 'Agreed by phone', items: [{ serviceId: 'overhaul', zoneId: 'movement' }] }); }],
   ['workshop gives it to another watchmaker', async (s) => { const b = await id(s, 'CS-1041'); await s.moveOrder(b, day(10, 11), 'marco'); }],
   ['workshop moves it to another time', async (s) => { await s.moveOrder(await id(s, 'CS-1041'), day(11, 12), 'marco'); }],

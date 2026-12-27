@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
-import { Check, ChevronDown, Copy, RotateCcw, Radio } from 'lucide-react';
+import { Check, ChevronDown, Copy, LogOut, RotateCcw, Radio } from 'lucide-react';
 import { useData } from '../../data/DataContext.tsx';
 import { Button } from '../ui/Button.tsx';
+import { canOpenPage, staffName } from '../../domain/staff.ts';
 import { QuickSearch } from '../search/QuickSearch.tsx';
 import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 
 export function Header() {
-  const { snapshot, resetDemo } = useData();
+  const { source, catalog, snapshot, resetDemo } = useData();
   const location = useLocation();
   const navigate = useNavigate();
 
   const isWorkshop = location.pathname.startsWith('/workshop');
+  const staff = snapshot?.staff ?? null;
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -264,10 +266,10 @@ export function Header() {
         </div>
 
         {/* Workshop sub-navigation bar (only in Workshop role) */}
-        {isWorkshop ? (
+        {isWorkshop && !staff ? null : isWorkshop && staff ? (
           <nav
             aria-label="Workshop sections"
-            className="mx-auto flex max-w-[1320px] gap-5 border-t border-line/70 px-4 sm:gap-6 sm:px-8"
+            className="mx-auto flex max-w-[1320px] gap-4 border-t border-line/70 px-4 sm:gap-6 sm:px-8"
           >
             <NavLink to="/workshop" end className={workshopTabClass}>
               Orders
@@ -275,13 +277,31 @@ export function Header() {
             <NavLink to="/workshop/schedule" className={workshopTabClass}>
               Schedule
             </NavLink>
-            <NavLink to="/workshop/overview" className={workshopTabClass}>
-              Overview
-            </NavLink>
-            <NavLink to="/workshop/clients" className={workshopTabClass}>
-              Clients
-            </NavLink>
-            <QuickSearch />
+            {canOpenPage(staff, 'overview') && (
+              <NavLink to="/workshop/overview" className={workshopTabClass}>
+                Overview
+              </NavLink>
+            )}
+            {canOpenPage(staff, 'clients') && (
+              <NavLink to="/workshop/clients" className={workshopTabClass}>
+                Clients
+              </NavLink>
+            )}
+            <div className="-mr-3 ml-auto flex">
+              <QuickSearch />
+              <button
+                type="button"
+                onClick={() => void source.signOut()}
+                aria-label={`Sign out, ${staffName(staff, catalog.watchmakers)}`}
+                title="Sign out"
+                className="inline-flex h-11 min-w-9 cursor-pointer items-center justify-center gap-2 text-xs text-muted transition-colors hover:text-text sm:px-3"
+              >
+                <span className="hidden sm:inline">
+                  {staffName(staff, catalog.watchmakers)}
+                </span>
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
           </nav>
         ) : (
           <nav

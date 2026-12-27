@@ -12,7 +12,7 @@ describe('LocalSource client changes', () => {
   const find = async (id = ORDER) =>
     (await source.getSnapshot()).bookings.find((b) => b.id === id)!;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     now = '2026-12-25T12:00:00.000Z';
     const map = new Map<string, string>();
     source = new LocalSource({
@@ -23,6 +23,7 @@ describe('LocalSource client changes', () => {
       },
       now: () => now,
     });
+    await source.signIn({ role: 'owner', watchmakerId: null });
     return () => source.dispose();
   });
 

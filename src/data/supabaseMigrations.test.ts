@@ -67,6 +67,7 @@ describe('Supabase SQL migrations (PGlite local verification)', () => {
         const res = await tx.query<{ id: string; pair_code: string; revision: number }>(
           'SELECT id, pair_code, revision FROM public.start_demo()',
         );
+        await tx.query('SELECT public.sign_in_staff($1, $2)', [res.rows[0].id, 'owner']);
         return res.rows[0];
       });
 
@@ -261,6 +262,7 @@ describe('Supabase SQL migrations (PGlite local verification)', () => {
           SELECT set_config('request.jwt.claim.sub', '${userB}', true);
         `);
         await tx.query('SELECT * FROM public.join_demo($1)', [demoA.pair_code]);
+        await tx.query('SELECT public.sign_in_staff($1, $2, $3)', [demoA.id, 'watchmaker', 'henrik']);
         await tx.query('SELECT public.save_intake_marks($1, $2::jsonb)', [
           created.id,
           JSON.stringify([

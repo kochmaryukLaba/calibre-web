@@ -31,6 +31,7 @@ const input = {
 describe('order history in local mode', () => {
   it('records the same events as the database', async () => {
     const source = setup().open();
+    await source.signIn({ role: 'owner', watchmakerId: null });
     const order = await source.createBooking(input);
     const reading = [{ stage: 'before' as const, rateSpd: -8.2, amplitudeDeg: 250, beatErrorMs: 0.9, waterAtm: 3 }];
     const marks = [{ x: 0.4, y: 0.2, kind: 'scratch' as const, note: 'Lug' }];

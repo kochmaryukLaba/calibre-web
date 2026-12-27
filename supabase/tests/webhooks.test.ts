@@ -32,6 +32,7 @@ describe('Webhooks: queue, delivery and signature', () => {
   beforeAll(async () => {
     pg = await createDatabase();
     demoId = (await as<{ id: string }>(OWNER, 'SELECT id FROM public.start_demo()'))[0].id;
+    await as(OWNER, 'SELECT public.sign_in_staff($1, $2)', [demoId, 'owner']);
     orderId = (await as<{ id: string }>(OWNER, `SELECT id FROM public.bookings WHERE number = 'CS-1037'`))[0].id;
     secret = (await as<{ w: { secret: string } }>(OWNER, 'SELECT public.create_webhook($1, $2) AS w', [demoId, URL_OK]))[0].w.secret;
   }, 60_000);

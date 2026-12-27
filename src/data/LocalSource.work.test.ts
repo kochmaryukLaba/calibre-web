@@ -27,9 +27,10 @@ describe('LocalSource additional work', () => {
     };
   };
 
-  beforeEach(() => {
+  beforeEach(async () => {
     storage = memory();
     source = new LocalSource({ storage, storageKey: KEY, now: () => NOW });
+    await source.signIn({ role: 'owner', watchmakerId: null });
     return () => source.dispose();
   });
 

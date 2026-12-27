@@ -1,4 +1,5 @@
 import { ORDER_STATUS_LABELS } from './format.ts';
+import type { WorkshopPage } from './staff.ts';
 import type { OrderView } from './types.ts';
 
 export interface SearchHit {
@@ -49,8 +50,17 @@ function byRelevance(a: OrderView, b: OrderView): number {
 }
 
 /** Finds orders, clients and pages. Every typed word must match. */
-export function quickSearch(orders: readonly OrderView[], query: string): SearchHit[] {
-  if (squash(query) === '') return PAGES.map((p) => ({ ...p, group: 'Go to' }));
+export function quickSearch(
+  orders: readonly OrderView[],
+  query: string,
+  canOpen: (page: WorkshopPage) => boolean = () => true,
+): SearchHit[] {
+  const pages = PAGES.filter((p) =>
+    p.id === 'page-overview'
+      ? canOpen('overview')
+      : (p.id !== 'page-clients' && p.id !== 'page-new') || canOpen('clients'),
+  );
+  if (squash(query) === '') return pages.map((p) => ({ ...p, group: 'Go to' }));
   const matches = matcher(query);
 
   const orderHits = orders
@@ -80,7 +90,7 @@ export function quickSearch(orders: readonly OrderView[], query: string): Search
 
   const clients = new Map(orders.map((o) => [o.client.id, o.client]));
   const clientHits = [...clients.values()]
-    .filter((c) => matches([c.name, c.phone]))
+    .filter((c) => canOpen('clients') && matches([c.name, c.phone]))
     .slice(0, MAX_CLIENTS)
     .map(
       (c): SearchHit => ({
@@ -92,7 +102,7 @@ export function quickSearch(orders: readonly OrderView[], query: string): Search
       }),
     );
 
-  const pageHits = PAGES.filter((p) => matches([p.title])).map(
+  const pageHits = pages.filter((p) => matches([p.title])).map(
     (p): SearchHit => ({ ...p, group: 'Go to' }),
   );
   return [...orderHits, ...clientHits, ...pageHits];

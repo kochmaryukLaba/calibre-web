@@ -15,6 +15,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { Download, Plus, Search } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
+import { useWorkshop } from '../data/useWorkshop.ts';
 import {
   ATTENTION_KINDS,
   attentionKinds,
@@ -57,12 +58,14 @@ function OrderCardContent({
   onOpen,
   onStatusChange,
   now,
+  canCancel = false,
   isOverlay = false,
 }: {
   order: OrderView;
   onOpen: () => void;
   onStatusChange?: (status: OrderStatus) => void;
   now: number;
+  canCancel?: boolean;
   isOverlay?: boolean;
 }) {
   const latestTiming =
@@ -153,7 +156,7 @@ function OrderCardContent({
             onChange={(e) => onStatusChange(e.target.value as OrderStatus)}
             className="w-full rounded-[5px] border border-line bg-bg px-2 py-2.5 lg:py-1 text-[11px] text-muted hover:border-brass/50 hover:text-text cursor-pointer"
           >
-            {[...BOARD_STATUSES, 'cancelled' as const].map((st) => (
+            {(canCancel ? [...BOARD_STATUSES, 'cancelled' as const] : BOARD_STATUSES).map((st) => (
               <option
                 key={st}
                 value={st}
@@ -175,11 +178,13 @@ function DraggableOrderCard({
   onOpen,
   onStatusChange,
   now,
+  canCancel,
 }: {
   order: OrderView;
   onOpen: () => void;
   onStatusChange: (status: OrderStatus) => void;
   now: number;
+  canCancel: boolean;
 }) {
   const { listeners, setNodeRef, transform, isDragging } =
     useDraggable({
@@ -205,6 +210,7 @@ function DraggableOrderCard({
         onOpen={onOpen}
         onStatusChange={onStatusChange}
         now={now}
+        canCancel={canCancel}
       />
     </div>
   );
@@ -235,11 +241,13 @@ function MobileCards({
   onOpenOrder,
   onStatusChange,
   now,
+  canCancel,
 }: {
   orders: OrderView[];
   onOpenOrder: (id: string) => void;
   onStatusChange: (orderId: string, status: OrderStatus) => void;
   now: number;
+  canCancel: boolean;
 }) {
   const { shown, more } = useCardLimit(orders);
   return (
@@ -251,6 +259,7 @@ function MobileCards({
           order={order}
           onOpen={() => onOpenOrder(order.id)}
           onStatusChange={(next) => onStatusChange(order.id, next)}
+          canCancel={canCancel}
         />
       ))}
       {more}
@@ -264,12 +273,14 @@ function KanbanColumn({
   onOpenOrder,
   onStatusChange,
   now,
+  canCancel,
 }: {
   status: OrderStatus;
   orders: OrderView[];
   onOpenOrder: (id: string) => void;
   onStatusChange: (orderId: string, status: OrderStatus) => void;
   now: number;
+  canCancel: boolean;
 }) {
   const { isOver, setNodeRef } = useDroppable({ id: status });
   const { shown, more } = useCardLimit(orders);
@@ -311,6 +322,7 @@ function KanbanColumn({
               order={order}
               onOpen={() => onOpenOrder(order.id)}
               onStatusChange={(next) => onStatusChange(order.id, next)}
+              canCancel={canCancel}
             />
           ))
         )}
@@ -321,7 +333,9 @@ function KanbanColumn({
 }
 
 export function WorkshopOrdersPage() {
-  const { source, catalog, orders, loading, error } = useData();
+  const { source, catalog, orders: allOrders, loading, error } = useData();
+  const { staff, orders } = useWorkshop();
+  const isWatchmaker = staff?.role === 'watchmaker';
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [watchmakerFilter, setWatchmakerFilter] = useState<string>('all');
@@ -363,6 +377,12 @@ export function WorkshopOrdersPage() {
     () => orders.find((o) => o.id === selectedOrderId) ?? null,
     [orders, selectedOrderId],
   );
+
+  // A link can lead to an order of a colleague
+  const otherBench =
+    selectedOrder || !selectedOrderId
+      ? undefined
+      : allOrders.find((o) => o.id === selectedOrderId);
 
   const openOrder = (id: string) => {
     setSearchParams({ order: id });
@@ -535,7 +555,7 @@ export function WorkshopOrdersPage() {
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="font-display text-3xl font-semibold text-text">
-            Workshop Board
+            {isWatchmaker ? 'Your bench' : 'Workshop Board'}
           </h1>
           {attentionCounts.length > 0 ? (
             <div
@@ -597,58 +617,71 @@ export function WorkshopOrdersPage() {
             <option value="cancelled">Cancelled</option>
           </select>
 
-          <Button variant="secondary" size="sm" onClick={handleExportCsv}>
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Export CSV
-          </Button>
+          {!isWatchmaker && (
+            <Button variant="secondary" size="sm" onClick={handleExportCsv}>
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Export CSV
+            </Button>
+          )}
 
-          <LinkButton to="/book" variant="primary" size="sm" className="order-first w-full lg:order-none lg:w-auto">
+          {!isWatchmaker && (
+            <LinkButton to="/book" variant="primary" size="sm" className="order-first w-full lg:order-none lg:w-auto">
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               New Order
             </LinkButton>
+          )}
         </div>
       </div>
 
       {/* Watchmaker Bench Load Strip (click any horologist to filter Kanban) */}
-      <div
-        role="group"
-        aria-label="Filter board by assigned watchmaker"
-        className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4"
-      >
-        {watchmakerStats.map(({ wm, count, minutes, value }) => {
-          const active = watchmakerFilter === wm.id;
-          return (
-            <button
-              key={wm.id}
-              type="button"
-              aria-pressed={active}
-              onClick={() =>
-                setWatchmakerFilter((prev) => (prev === wm.id ? 'all' : wm.id))
-              }
-              className={`flex items-center justify-between rounded-[8px] border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
-                active
-                  ? 'border-brass bg-brass-soft/45'
-                  : 'border-line bg-surface/80 hover:border-brass/40'
-              }`}
-            >
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-text truncate">
-                  {wm.name}
+      {!isWatchmaker && (
+        <div
+          role="group"
+          aria-label="Filter board by assigned watchmaker"
+          className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4"
+        >
+          {watchmakerStats.map(({ wm, count, minutes, value }) => {
+            const active = watchmakerFilter === wm.id;
+            return (
+              <button
+                key={wm.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() =>
+                  setWatchmakerFilter((prev) => (prev === wm.id ? 'all' : wm.id))
+                }
+                className={`flex items-center justify-between rounded-[8px] border px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                  active
+                    ? 'border-brass bg-brass-soft/45'
+                    : 'border-line bg-surface/80 hover:border-brass/40'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-text truncate">
+                    {wm.name}
+                  </div>
+                  <div className="text-[11px] text-muted truncate">{wm.title}</div>
                 </div>
-                <div className="text-[11px] text-muted truncate">{wm.title}</div>
-              </div>
-              <div className="text-right font-mono tabular-nums shrink-0 ml-2">
-                <div className="text-xs font-semibold text-brass">
-                  {count} active
+                <div className="text-right font-mono tabular-nums shrink-0 ml-2">
+                  <div className="text-xs font-semibold text-brass">
+                    {count} active
+                  </div>
+                  <div className="text-[11px] text-muted">
+                    {formatDuration(minutes)}
+                    {staff?.role === 'owner' && ` · ${formatCurrency(value)}`}
+                  </div>
                 </div>
-                <div className="text-[11px] text-muted">
-                  {formatDuration(minutes)} · {formatCurrency(value)}
-                </div>
-              </div>
-            </button>
-          );
-        })}
-      </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {otherBench && (
+        <p role="status" className="text-sm text-muted">
+          {otherBench.number} is on the bench of {otherBench.watchmaker.name}.
+        </p>
+      )}
 
       {actionError && (
         <div className="rounded-[6px] border border-status-cancelled/50 bg-status-cancelled/10 px-3.5 py-2 text-xs text-status-cancelled">
@@ -712,6 +745,7 @@ export function WorkshopOrdersPage() {
               onOpenOrder={openOrder}
               onStatusChange={handleStatusChange}
               now={now}
+              canCancel={!isWatchmaker}
             />
           )}
         </div>
@@ -737,6 +771,7 @@ export function WorkshopOrdersPage() {
                 onOpenOrder={openOrder}
                 onStatusChange={handleStatusChange}
                 now={now}
+                canCancel={!isWatchmaker}
               />
             ))}
           </div>

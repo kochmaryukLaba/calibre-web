@@ -9,6 +9,8 @@ import type {
   DataSnapshot,
   HandoffMode,
   IntakeMark,
+  OrderPhoto,
+  PhotoStage,
   IntakeMarkKind,
   OrderStatus,
   ServiceSelection,
@@ -506,6 +508,48 @@ function historySpecs(catalog: Catalog): SeedSpec[] {
   });
 }
 
+/** Pictures in public/photos. private.seed_demo_photos in the database has the same list. */
+const SEED_PHOTOS: ReadonlyArray<{
+  number: string;
+  stage: PhotoStage;
+  asset: string;
+  caption: string;
+  /** After the start of the work */
+  minute: number;
+}> = [
+  { number: 'CS-1035', stage: 'intake', asset: 'orbit-arrival', caption: 'Front, on arrival', minute: 10 },
+  { number: 'CS-1035', stage: 'intake', asset: 'orbit-back', caption: 'Case back before opening', minute: 12 },
+  { number: 'CS-1035', stage: 'bench', asset: 'orbit-open', caption: 'Case open, movement out', minute: 95 },
+  { number: 'CS-1036', stage: 'intake', asset: 'slimline-arrival', caption: 'Front, on arrival', minute: 10 },
+  { number: 'CS-1036', stage: 'bench', asset: 'slimline-open', caption: 'Dial off, movement ready for cleaning', minute: 70 },
+  { number: 'CS-1039', stage: 'intake', asset: 'deepwater-arrival', caption: 'Front, on arrival', minute: 10 },
+  { number: 'CS-1039', stage: 'bench', asset: 'deepwater-open', caption: 'New gaskets before closing', minute: 60 },
+  { number: 'CS-1039', stage: 'finished', asset: 'deepwater-finished', caption: 'After the pressure test', minute: 130 },
+  { number: 'CS-1031', stage: 'intake', asset: 'abyssal-arrival', caption: 'Front, on arrival', minute: 10 },
+  { number: 'CS-1031', stage: 'finished', asset: 'abyssal-finished', caption: 'Ready for handover', minute: 400 },
+];
+
+function seedPhotos(bookings: Booking[], nowIso: string): OrderPhoto[] {
+  return SEED_PHOTOS.flatMap(({ number, stage, asset, caption, minute }) => {
+    const booking = bookings.find((b) => b.number === number);
+    if (!booking) return [];
+    const taken = Math.min(
+      Date.parse(booking.startsAt) + minute * 60_000,
+      Date.parse(nowIso) - 3_600_000 + minute * 1000,
+    );
+    return [
+      {
+        id: `photo-${asset}`,
+        bookingId: booking.id,
+        stage,
+        caption,
+        asset,
+        createdAt: new Date(taken).toISOString(),
+      },
+    ];
+  });
+}
+
 export function createDemoSnapshot(
   catalog: Catalog,
   nowIso = new Date().toISOString(),
@@ -666,6 +710,8 @@ export function createDemoSnapshot(
     timingReadings,
     workRequests,
     orderEvents: [],
+    photos: seedPhotos(bookings, nowIso),
+    staff: null,
   };
   snapshot.orderEvents = reconstructOrderEvents(snapshot, nowIso);
   return snapshot;

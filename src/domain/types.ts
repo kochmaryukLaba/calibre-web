@@ -231,6 +231,34 @@ export interface OrderEvent {
   createdAt: string;
 }
 
+export type StaffRole = 'owner' | 'reception' | 'watchmaker';
+
+export interface StaffIdentity {
+  role: StaffRole;
+  /** Set for a watchmaker only */
+  watchmakerId: string | null;
+}
+
+export type PhotoStage = 'intake' | 'bench' | 'finished';
+
+/** The picture itself is loaded separately, see DataSource.getPhoto */
+export interface OrderPhoto {
+  id: string;
+  bookingId: string;
+  stage: PhotoStage;
+  caption: string;
+  /** Name of a picture that ships with the site, null for an uploaded one */
+  asset: string | null;
+  createdAt: string;
+}
+
+export interface AddPhotoInput {
+  stage: PhotoStage;
+  caption: string;
+  /** JPEG data URL */
+  image: string;
+}
+
 export interface DataSnapshot {
   mode: 'local' | 'cloud';
   session: DemoSession;
@@ -243,6 +271,9 @@ export interface DataSnapshot {
   workRequests: WorkRequest[];
   /** In the order they happened */
   orderEvents: OrderEvent[];
+  photos: OrderPhoto[];
+  /** Who this browser is signed in as in the workshop, null for a client */
+  staff: StaffIdentity | null;
 }
 
 export interface OrderView extends Booking {
@@ -256,6 +287,8 @@ export interface OrderView extends Booking {
   workRequests: WorkRequest[];
   /** Newest first */
   events: OrderEvent[];
+  /** By stage, then by time */
+  photos: OrderPhoto[];
   totalMinutes: number;
 }
 
@@ -292,6 +325,7 @@ export type DataSourceErrorCode =
   | 'slot_taken'
   | 'validation'
   | 'not_found'
+  | 'forbidden'
   | 'offline';
 
 export class DataSourceError extends Error {

@@ -23,6 +23,7 @@ import { WatchSchematic2D } from '../components/watch/WatchSchematic2D.tsx';
 import { AddToCalendar } from '../components/track/AddToCalendar.tsx';
 import { rebookPath } from '../domain/rebook.ts';
 import { BookingChange } from '../components/track/BookingChange.tsx';
+import { OrderPhotos } from '../components/track/OrderPhotos.tsx';
 import { WorkApproval } from '../components/track/WorkApproval.tsx';
 
 const STAGE_NOTES: Record<OrderStatus, string> = {
@@ -299,12 +300,6 @@ export function TrackOrderPage() {
               </div>
             </dl>
 
-            {matchedOrder.notes && (
-              <p className="max-w-[70ch] text-sm text-muted">
-                Watchmaker&rsquo;s note: {matchedOrder.notes}
-              </p>
-            )}
-
             <div className="flex flex-wrap gap-x-8 gap-y-1 text-sm">
               <AddToCalendar
                 order={matchedOrder}
@@ -340,6 +335,8 @@ export function TrackOrderPage() {
               onBeforeCancel={() => selectSample(matchedOrder.number)}
             />
           </div>
+
+          <OrderPhotos key={`photos-${matchedOrder.id}`} order={matchedOrder} />
 
           {/* Bottom 2-Column Inspection Details: 2D Defect Map + Timegrapher & Scope */}
           <div className="mt-16 grid grid-cols-1 gap-x-16 gap-y-14 lg:grid-cols-2">
