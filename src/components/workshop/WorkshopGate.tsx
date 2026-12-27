@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { ArrowRight } from 'lucide-react';
 import { useData } from '../../data/DataContext.tsx';
@@ -8,6 +8,32 @@ import { Button } from '../ui/Button.tsx';
 
 /** The workshop opens after a visitor has chosen who they are. */
 export function WorkshopGate() {
+  const { snapshot } = useData();
+  const staff = snapshot?.staff ?? null;
+  const contentRef = useRef<HTMLDivElement>(null);
+  const signedIn = snapshot ? staff !== null : null;
+  const wasSignedIn = useRef(signedIn);
+
+  // The pressed button is gone after signing in or out, so start at the new heading.
+  // An order opened by a link takes the focus itself.
+  useEffect(() => {
+    const before = wasSignedIn.current;
+    wasSignedIn.current = signedIn;
+    if (before === null || signedIn === null || before === signedIn) return;
+    const heading = contentRef.current?.querySelector('h1');
+    if (!heading || document.activeElement !== document.body) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }, [signedIn]);
+
+  return (
+    <div ref={contentRef} className="[&_h1]:outline-none">
+      <GateContent />
+    </div>
+  );
+}
+
+function GateContent() {
   const { source, snapshot, connecting, loading } = useData();
   const { pathname } = useLocation();
   const staff = snapshot?.staff ?? null;

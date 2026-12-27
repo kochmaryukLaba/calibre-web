@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Button } from './Button.tsx';
 
 interface ConfirmDialogProps {
@@ -20,13 +20,30 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  // The safe answer has the focus first; closing gives the focus back
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    cancelRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel();
+      if (e.key !== 'Escape') return;
+      // Escape answers this question only, a drawer behind it stays open
+      e.stopImmediatePropagation();
+      onCancel();
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [open, onCancel]);
 
   if (!open) return null;
@@ -51,7 +68,7 @@ export function ConfirmDialog({
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-muted">{description}</p>
         <div className="mt-6 flex justify-end gap-2">
-          <Button variant="secondary" size="sm" autoFocus onClick={onCancel}>
+          <Button ref={cancelRef} variant="secondary" size="sm" onClick={onCancel}>
             {cancelLabel}
           </Button>
           <Button variant="danger" size="sm" onClick={onConfirm}>

@@ -18,13 +18,16 @@ import { ConfirmDialog } from '../ui/ConfirmDialog.tsx';
 /** Photos of the watch for the client. Render with key={order.id}. */
 export function PhotosSection({ order, editable }: { order: OrderView; editable: boolean }) {
   const { source } = useData();
-  const [stage, setStage] = useState<PhotoStage>(() => photoStageFor(order.status));
+  // Follows the order until a person picks a stage
+  const [pickedStage, setPickedStage] = useState<PhotoStage | null>(null);
+  const stage = pickedStage ?? photoStageFor(order.status);
   const [caption, setCaption] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [removing, setRemoving] = useState<OrderPhoto | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
 
   const canEdit = editable && canChangePhotos(order.status);
   if (!canEdit && order.photos.length === 0) return null;
@@ -53,6 +56,8 @@ export function PhotosSection({ order, editable }: { order: OrderView; editable:
     setError(null);
     try {
       await source.removePhoto(photo.id);
+      // The pressed button went away together with its photo
+      addRef.current?.focus({ preventScroll: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The photo was not removed.');
     }
@@ -110,7 +115,7 @@ export function PhotosSection({ order, editable }: { order: OrderView; editable:
           <select
             aria-label="Stage of the photo"
             value={stage}
-            onChange={(e) => setStage(e.target.value as PhotoStage)}
+            onChange={(e) => setPickedStage(e.target.value as PhotoStage)}
             className="rounded-[6px] border border-line bg-raised px-2.5 py-1.5 text-xs text-text"
           >
             {PHOTO_STAGES.map((s) => (
@@ -137,7 +142,7 @@ export function PhotosSection({ order, editable }: { order: OrderView; editable:
             aria-label="Photo files"
             onChange={(e) => void handleFiles(e)}
           />
-          <Button size="sm" disabled={busy} onClick={() => inputRef.current?.click()}>
+          <Button ref={addRef} size="sm" disabled={busy} onClick={() => inputRef.current?.click()}>
             <Camera className="h-3.5 w-3.5" aria-hidden="true" />
             {busy ? 'Saving…' : 'Add photo'}
           </Button>

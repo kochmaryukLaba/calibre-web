@@ -136,11 +136,11 @@ export function OrderDrawer({ order, onClose }: OrderDrawerProps) {
   useEffect(() => {
     if (!order) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !confirmCancel) onClose();
+      if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [order, onClose, confirmCancel]);
+  }, [order, onClose]);
 
   // Keep the keyboard inside the open drawer and give focus back on close
   const openId = order?.id;
