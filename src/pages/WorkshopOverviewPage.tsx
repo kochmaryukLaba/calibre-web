@@ -1,177 +1,287 @@
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { Download } from 'lucide-react';
 import { useData } from '../data/DataContext.tsx';
+import type { AttentionKind } from '../domain/attention.ts';
+import { buildBenchSchedule } from '../domain/benchSchedule.ts';
 import { buildOrdersCsv, triggerCsvDownload } from '../domain/csvExport.ts';
-import { formatCurrency, formatPercent, formatUtcDate } from '../domain/format.ts';
-import { Panel } from '../components/ui/Panel.tsx';
+import {
+  ORDER_STATUS_LABELS,
+  formatCurrency,
+  formatDuration,
+  formatPercent,
+  formatUtcDateTime,
+} from '../domain/format.ts';
+import {
+  attentionList,
+  meanDeviation,
+  nextDropOffs,
+  runningRevenue,
+  stageSummary,
+  timingResults,
+} from '../domain/overview.ts';
+import { RATE_TARGET } from '../domain/passport.ts';
+import { formatUtcDateKey } from '../domain/schedule.ts';
+import type { OrderStatus, OrderView } from '../domain/types.ts';
+import { AccuracyResults } from '../components/workshop/AccuracyResults.tsx';
+import { OrderDrawer } from '../components/workshop/OrderDrawer.tsx';
+import { RevenueChart } from '../components/workshop/RevenueChart.tsx';
+import { WeekLoad } from '../components/workshop/WeekLoad.tsx';
 import { Button } from '../components/ui/Button.tsx';
+import { Panel } from '../components/ui/Panel.tsx';
 import { RollingMoney } from '../components/ui/RollingMoney.tsx';
 
-export function WorkshopOverviewPage() {
-  const { kpi, orders, loading, error } = useData();
+const RESULTS_SHOWN = 6;
+const ATTENTION_SHOWN = 4;
+const ARRIVING_SHOWN = 2;
 
-  if (loading || !kpi) {
-    return (
-      <div className="py-12 text-sm text-muted">Computing workshop KPIs…</div>
-    );
+const STAGE_COLOR: Partial<Record<OrderStatus, string>> = {
+  received: 'bg-status-received',
+  diagnostics: 'bg-status-diagnostics',
+  in_service: 'bg-status-in-service',
+  timing_test: 'bg-status-timing-test',
+  ready: 'bg-status-ready',
+};
+
+function reason(kind: AttentionKind, order: OrderView): string {
+  switch (kind) {
+    case 'overdue':
+      return `Overdue since ${formatUtcDateTime(order.endsAt)}`;
+    case 'waiting_client':
+      return 'Waiting for the client';
+    case 'drop_off_today':
+      return `Drop-off today, ${formatUtcDateTime(order.startsAt).split(', ')[1]}`;
+    case 'to_collect':
+      return order.handoffMode === 'studio' ? 'Ready to collect' : 'Ready to send';
   }
+}
+
+export function WorkshopOverviewPage() {
+  const { catalog, kpi, orders, loading, error } = useData();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const today = formatUtcDateKey(new Date(now));
+  const week = useMemo(
+    () => buildBenchSchedule(catalog, orders, today, 7),
+    [catalog, orders, today],
+  );
 
   if (error) {
     return (
-      <Panel className="p-6 border-status-cancelled/40">
+      <Panel className="border-status-cancelled/40 p-6">
         <p className="text-sm text-status-cancelled">{error}</p>
       </Panel>
     );
   }
+  if (loading || !kpi) {
+    return <div className="py-12 text-sm text-muted">Loading overview…</div>;
+  }
 
-  const cards = [
-    {
-      label: '30-Day Revenue',
-      value: <RollingMoney value={kpi.revenue30d} />,
-      detail: `${kpi.deliveredCount30d} delivered orders`,
-    },
-    {
-      label: 'Average Ticket',
-      value: <RollingMoney value={kpi.averageTicket30d} />,
-      detail: 'Delivered orders (30d)',
-    },
-    {
-      label: 'Watchmaker Load (7d)',
-      value: formatPercent(kpi.watchmakerLoad7dPct),
-      detail: `${kpi.bookedMinutes7d.toLocaleString('en-US')} / ${kpi.availableMinutes7d.toLocaleString('en-US')} min`,
-    },
-    {
-      label: 'Active Orders',
-      value: String(kpi.activeOrdersCount),
-      detail: 'Received through Ready',
-    },
-  ];
+  const openOrder = (id: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (id === null) next.delete('order');
+    else next.set('order', id);
+    setSearchParams(next);
+  };
+  const selected = orders.find((o) => o.id === searchParams.get('order')) ?? null;
 
-  const chartData = kpi.dailyRevenue30d.map((pt) => ({
-    ...pt,
-    shortDate: formatUtcDate(`${pt.date}T12:00:00.000Z`).replace(/,.*/, ''), // Dec 6
-  }));
+  const attention = attentionList(orders, now);
+  const arriving = nextDropOffs(orders, now).slice(0, ARRIVING_SHOWN);
+  const stages = stageSummary(orders);
+  const inProgress = stages.reduce((sum, s) => sum + s.value, 0);
+  const results = timingResults(orders).slice(0, RESULTS_SHOWN);
+  const dayMinutes =
+    (catalog.studioHours.closeHourUtc - catalog.studioHours.openHourUtc) * 60;
+  const title = 'text-sm font-medium text-muted';
+  const figure = 'mt-1 font-mono text-3xl font-medium text-text tabular-nums';
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-3xl font-semibold text-text">
-            Workshop Overview
-          </h1>
-          <p className="mt-1 text-xs text-muted">
-            Revenue and workload from delivered and scheduled orders, in UTC.
-          </p>
-        </div>
-
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="font-display text-3xl font-semibold text-text">
+          Workshop Overview
+        </h1>
         <Button
-          variant="secondary"
           size="sm"
           onClick={() =>
-            triggerCsvDownload(
-              'calibre-studio-all-orders.csv',
-              buildOrdersCsv(orders),
-            )
+            triggerCsvDownload('calibre-studio-all-orders.csv', buildOrdersCsv(orders))
           }
         >
           <Download className="h-3.5 w-3.5" aria-hidden="true" />
-          Export Orders CSV
+          Export CSV
         </Button>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {cards.map((card) => (
-          <Panel key={card.label} className="p-5">
-            <div className="text-xs font-medium uppercase tracking-wider text-muted">
-              {card.label}
+      <div className="grid gap-5 lg:grid-cols-3">
+        <Panel className="min-w-0 p-5 lg:col-span-2">
+          <h2 className={title}>Revenue, last 30 days</h2>
+          <div className={`${figure} text-4xl! text-brass!`}>
+            <RollingMoney value={kpi.revenue30d} />
+          </div>
+          <p className="mt-1 text-xs text-muted">
+            {kpi.deliveredCount30d}{' '}
+            {kpi.deliveredCount30d === 1 ? 'watch' : 'watches'} delivered,{' '}
+            {formatCurrency(kpi.averageTicket30d)} average ticket
+          </p>
+          <div className="mt-4">
+            <RevenueChart points={runningRevenue(kpi)} />
+          </div>
+        </Panel>
+
+        <Panel className="min-w-0 p-5">
+          <h2 className={title}>Needs attention</h2>
+          {attention.length === 0 ? (
+            <p className="mt-4 text-sm text-text">Nothing right now.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-line">
+              {attention.slice(0, ATTENTION_SHOWN).map(({ order, kinds }) => (
+                <li key={order.id}>
+                  <button
+                    type="button"
+                    onClick={() => openOrder(order.id)}
+                    className="group w-full cursor-pointer py-3 text-left"
+                  >
+                    <span className="block truncate text-sm text-text group-hover:text-brass">
+                      {order.watch.brand} {order.watch.model}
+                    </span>
+                    {kinds.map((kind) => (
+                      <span
+                        key={kind}
+                        className={`mt-0.5 block text-xs ${
+                          kind === 'overdue' ? 'text-status-cancelled' : 'text-muted'
+                        }`}
+                      >
+                        {reason(kind, order)}
+                      </span>
+                    ))}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {attention.length > ATTENTION_SHOWN && (
+            <p className="pt-2 text-xs text-muted">
+              And {attention.length - ATTENTION_SHOWN} more on the board
+            </p>
+          )}
+          {arriving.length > 0 && (
+            <>
+              <h2 className={`${title} mt-5`}>Next drop-offs</h2>
+              <ul className="mt-2 divide-y divide-line">
+                {arriving.map((order) => (
+                  <li key={order.id}>
+                    <button
+                      type="button"
+                      onClick={() => openOrder(order.id)}
+                      className="group w-full cursor-pointer py-3 text-left"
+                    >
+                      <span className="block truncate text-sm text-text group-hover:text-brass">
+                        {order.watch.brand} {order.watch.model}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-muted">
+                        {formatUtcDateTime(order.startsAt)}, {order.watchmaker.name}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Panel>
+
+        <Panel className="min-w-0 p-5 lg:col-span-2">
+          <h2 className={title}>Watchmaker load, next 7 days</h2>
+          <div className={figure}>{formatPercent(kpi.watchmakerLoad7dPct)}</div>
+          <p className="mt-1 text-xs text-muted">
+            {formatDuration(kpi.bookedMinutes7d)} booked of{' '}
+            {formatDuration(kpi.availableMinutes7d)}
+          </p>
+          <div className="mt-4">
+            <WeekLoad schedule={week} dayMinutes={dayMinutes} />
+          </div>
+        </Panel>
+
+        <Panel className="min-w-0 p-5">
+          <h2 className={title}>Active orders</h2>
+          <div className={figure}>{kpi.activeOrdersCount}</div>
+          <p className="mt-1 text-xs text-muted">
+            {formatCurrency(inProgress)} of work in progress
+          </p>
+          {kpi.activeOrdersCount > 0 && (
+            <div className="mt-5 flex h-2 gap-0.5" aria-hidden="true">
+              {stages
+                .filter((s) => s.count > 0)
+                .map((s) => (
+                  <span
+                    key={s.status}
+                    className={`rounded-[2px] ${STAGE_COLOR[s.status]}`}
+                    style={{ flexGrow: s.count }}
+                  />
+                ))}
             </div>
-            <div className="mt-2 font-mono text-3xl font-medium text-brass tabular-nums">
-              {card.value}
+          )}
+          <dl className="mt-4 space-y-2.5 text-sm">
+            {stages.map((s) => (
+              <div key={s.status} className="flex items-center gap-2.5">
+                <span
+                  className={`h-2 w-2 rounded-full ${STAGE_COLOR[s.status]}`}
+                  aria-hidden="true"
+                />
+                <dt className="text-text">{ORDER_STATUS_LABELS[s.status]}</dt>
+                <dd className="ml-auto flex gap-4 font-mono text-xs tabular-nums">
+                  <span className="text-text">{s.count}</span>
+                  <span className="w-14 text-right text-muted">
+                    {formatCurrency(s.value)}
+                  </span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Panel>
+
+        {results.length > 0 && (
+          <Panel className="min-w-0 p-5 lg:col-span-3">
+            <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+              <div>
+                <h2 className={title}>Accuracy after service</h2>
+                <div className={figure}>
+                  ±{meanDeviation(results.map((r) => r.after)).toFixed(1)} s/day
+                </div>
+                <p className="mt-1 text-xs text-muted">
+                  On average, down from ±
+                  {meanDeviation(results.map((r) => r.before)).toFixed(1)} s/day.
+                  {results.length > 1 && ` Last ${results.length} watches measured.`}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
+                <span className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full border-2 border-muted" />
+                  Before
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full bg-brass" />
+                  After
+                </span>
+                <span className="flex items-center gap-2">
+                  <span className="h-3 w-3 bg-status-ready/20" />
+                  Target {RATE_TARGET.min} to +{RATE_TARGET.max}
+                </span>
+              </div>
             </div>
-            <div className="mt-1.5 font-mono text-xs text-muted tabular-nums">
-              {card.detail}
+            <div className="mt-5">
+              <AccuracyResults results={results} onOpen={openOrder} />
             </div>
           </Panel>
-        ))}
+        )}
       </div>
 
-      <Panel className="p-5 space-y-4">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-text">
-              Daily Delivered Revenue (Last 30 Days · UTC)
-            </h2>
-            <p className="mt-0.5 text-xs text-muted">
-              Sum of delivered order totals grouped by UTC delivery date.
-            </p>
-          </div>
-          <span className="font-mono text-xs text-brass tabular-nums">
-            Total: <RollingMoney value={kpi.revenue30d} />
-          </span>
-        </div>
-
-        <div className="h-72 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart
-              data={chartData}
-              margin={{ top: 8, right: 24, left: 0, bottom: 0 }}
-            >
-              <CartesianGrid
-                stroke="#282C34"
-                strokeDasharray="3 3"
-                vertical={false}
-              />
-              <XAxis
-                dataKey="shortDate"
-                stroke="#8E95A0"
-                tick={{ fill: '#8E95A0', fontSize: 11, fontFamily: 'JetBrains Mono' }}
-                tickLine={false}
-                axisLine={{ stroke: '#282C34' }}
-                minTickGap={22}
-              />
-              <YAxis
-                stroke="#8E95A0"
-                tick={{ fill: '#8E95A0', fontSize: 11, fontFamily: 'JetBrains Mono' }}
-                tickLine={false}
-                axisLine={false}
-                tickFormatter={(v: number) => `$${v}`}
-                width={58}
-              />
-              <Tooltip
-                contentStyle={{
-                  backgroundColor: '#131519',
-                  borderColor: '#282C34',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  fontFamily: 'JetBrains Mono, monospace',
-                }}
-                labelStyle={{ color: '#8E95A0' }}
-                itemStyle={{ color: '#D4AF6A' }}
-                cursor={{ fill: '#FFFFFF', fillOpacity: 0.04 }}
-                formatter={(value) => [
-                  formatCurrency(Number(value ?? 0)),
-                  'Revenue',
-                ]}
-              />
-              <Bar
-                dataKey="revenue"
-                fill="#D4AF6A"
-                radius={[3, 3, 0, 0]}
-                maxBarSize={18}
-                isAnimationActive={false}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </Panel>
+      <OrderDrawer order={selected} onClose={() => openOrder(null)} />
     </div>
   );
 }
