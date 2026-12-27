@@ -20,7 +20,12 @@ import type {
   WatchClassId,
   ZoneId,
 } from '../domain/types.ts';
-import { getDefaultEditionForClass } from '../components/watch/watchEditions.ts';
+import {
+  getDefaultEditionForClass,
+  getEditionById,
+  type WatchEditionId,
+} from '../components/watch/watchEditions.ts';
+import { EditionPicker } from '../components/watch/EditionPicker.tsx';
 import { ClassTabs } from '../components/watch/ClassTabs.tsx';
 import { WatchViewer3D } from '../components/watch/WatchViewer3D.tsx';
 import { RollingMoney } from '../components/ui/RollingMoney.tsx';
@@ -90,7 +95,12 @@ export function ServicesCatalogPage() {
     { serviceId: 'overhaul', zoneId: 'movement' },
     { serviceId: 'pressure_test', zoneId: null },
   ]);
-  const edition = getDefaultEditionForClass(watchClass);
+  const [pickedId, setPickedId] = useState<WatchEditionId>();
+  const picked = getEditionById(pickedId, watchClass);
+  const edition =
+    picked.watchClass === watchClass
+      ? picked
+      : getDefaultEditionForClass(watchClass);
 
   // The router does not scroll to anchors, and the layout resets the scroll on every page change
   useEffect(() => {
@@ -149,6 +159,11 @@ export function ServicesCatalogPage() {
         </h1>
         <div className="mt-6">
           <ClassTabs value={watchClass} onChange={setWatchClass} />
+          <EditionPicker
+            watchClass={watchClass}
+            value={edition.id}
+            onChange={setPickedId}
+          />
         </div>
       </div>
 

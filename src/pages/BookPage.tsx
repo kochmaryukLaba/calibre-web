@@ -41,6 +41,7 @@ import {
   getDefaultEditionForClass,
   type WatchEditionId,
 } from '../components/watch/watchEditions.ts';
+import { EditionPicker } from '../components/watch/EditionPicker.tsx';
 import { ClassTabs } from '../components/watch/ClassTabs.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { Button } from '../components/ui/Button.tsx';
@@ -485,39 +486,11 @@ function BookingForm({
             <>
               <div className="flex flex-wrap items-center justify-between gap-x-6">
                 <ClassTabs value={watchClass} onChange={handleClassChange} />
-                <div
-                  role="radiogroup"
-                  aria-label="Finish"
-                  className="flex items-center"
-                >
-                  <span className="mr-2 text-xs text-muted">
-                    {WATCH_EDITIONS.find((ed) => ed.id === editionId)?.name}
-                  </span>
-                  {WATCH_EDITIONS.filter((ed) => ed.watchClass === watchClass).map(
-                    (ed) => (
-                      <button
-                        key={ed.id}
-                        type="button"
-                        role="radio"
-                        aria-checked={editionId === ed.id}
-                        aria-label={ed.name}
-                        title={ed.name}
-                        onClick={() => setEditionId(ed.id)}
-                        className="grid h-11 w-9 cursor-pointer place-items-center rounded-full"
-                      >
-                        <span
-                          className={`h-4 w-4 rounded-full border border-white/30 outline outline-1 outline-offset-[3px] ${
-                            editionId === ed.id
-                              ? 'outline-brass'
-                              : 'outline-transparent'
-                          }`}
-                          style={{ backgroundColor: ed.swatchHex }}
-                          aria-hidden="true"
-                        />
-                      </button>
-                    ),
-                  )}
-                </div>
+                <EditionPicker
+                  watchClass={watchClass}
+                  value={editionId}
+                  onChange={setEditionId}
+                />
               </div>
 
               <WatchViewer3D

@@ -8,6 +8,12 @@ import {
   type WatchEditionSpec,
 } from './watchEditions.ts';
 import {
+  BEZEL_THEMES,
+  CASE_METALS,
+  DIAL_THEMES,
+  drawDialPattern,
+} from './watchThemes.ts';
+import {
   captureSceneBehind,
   createSapphireMaterial,
   createWatchUniforms,
@@ -70,12 +76,36 @@ const EXPLODED_Z: Record<ZoneId, number> = {
 const glbCache = new Map<WatchClassId, Promise<THREE.Group>>();
 const envCache = new WeakMap<THREE.WebGLRenderer, THREE.Texture>();
 
-type SharedTextureName = 'brushed' | 'geneva' | 'perlage' | 'leather';
+type SharedTextureName =
+  | 'brushed'
+  | 'geneva'
+  | 'perlage'
+  | 'leather'
+  | 'leatherPlain';
 const sharedTextures: Partial<Record<SharedTextureName, THREE.CanvasTexture>> =
   {};
 const uploaded = new WeakMap<THREE.WebGLRenderer, WeakSet<THREE.Texture>>();
-const dialTextureCache = new Map<WatchEditionId, THREE.CanvasTexture>();
-const bezelTextureCache = new Map<WatchEditionId, THREE.CanvasTexture | null>();
+const dialTextureCache = new Map<string, THREE.CanvasTexture>();
+const bezelTextureCache = new Map<string, THREE.CanvasTexture>();
+
+/** A dial takes over 20 MB of video memory, so only the latest ones stay loaded. */
+const TEXTURES_KEPT = 4;
+
+function getCachedTexture(
+  cache: Map<string, THREE.CanvasTexture>,
+  key: string,
+  draw: () => THREE.CanvasTexture,
+): THREE.CanvasTexture {
+  const texture = cache.get(key) ?? draw();
+  cache.delete(key);
+  cache.set(key, texture);
+  for (const [oldKey, old] of cache) {
+    if (cache.size <= TEXTURES_KEPT) break;
+    cache.delete(oldKey);
+    old.dispose();
+  }
+  return texture;
+}
 
 function loadRawWatchGlb(watchClass: WatchClassId): Promise<THREE.Group> {
   const cached = glbCache.get(watchClass);
@@ -315,13 +345,15 @@ function createPerlageTexture(): THREE.CanvasTexture {
   return tex;
 }
 
-function createLeatherTexture(): THREE.CanvasTexture {
+function createLeatherTexture(
+  [base, scale, edge, gap]: readonly [string, string, string, string],
+): THREE.CanvasTexture {
   const size = 512;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#36241b';
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, size, size);
 
   // Authentic rectangular alligator scale pattern with soft bevel shading
@@ -342,9 +374,9 @@ function createLeatherTexture(): THREE.CanvasTexture {
         y0 + rowH * 0.5,
         colW * 0.65,
       );
-      g.addColorStop(0, '#4a3226');
-      g.addColorStop(0.75, '#2e1e16');
-      g.addColorStop(1, '#170f0b');
+      g.addColorStop(0, scale);
+      g.addColorStop(0.75, edge);
+      g.addColorStop(1, gap);
       ctx.fillStyle = g;
       ctx.fillRect(x0 + 2, y0 + 2, colW - 4, rowH - 4);
     }
@@ -363,7 +395,11 @@ const SHARED_FACTORIES: Record<SharedTextureName, () => THREE.CanvasTexture> = {
   brushed: createBrushedSteelTexture,
   geneva: createGenevaStripesTexture,
   perlage: createPerlageTexture,
-  leather: createLeatherTexture,
+  leather: () =>
+    createLeatherTexture(['#36241b', '#4a3226', '#2e1e16', '#170f0b']),
+  // Colourless, so the strap takes exactly the dye it is given
+  leatherPlain: () =>
+    createLeatherTexture(['#8a8a8a', '#ffffff', '#b4b4b4', '#5c5c5c']),
 };
 
 function getSharedTexture(name: SharedTextureName): THREE.CanvasTexture {
@@ -371,11 +407,16 @@ function getSharedTexture(name: SharedTextureName): THREE.CanvasTexture {
 }
 
 function getDialTexture(edition: WatchEditionSpec): THREE.CanvasTexture {
-  const cached = dialTextureCache.get(edition.id);
-  if (cached) return cached;
+  return getCachedTexture(dialTextureCache, edition.id, () =>
+    drawDialTexture(edition),
+  );
+}
 
-  const { watchClass, dialTheme } = edition;
-  const isLightDial = dialTheme === 'panda' || dialTheme === 'champagne';
+function drawDialTexture({
+  watchClass,
+  dialTheme,
+}: WatchEditionSpec): THREE.CanvasTexture {
+  const { colors, light: isLightDial = false, pattern } = DIAL_THEMES[dialTheme];
   const size = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = size * 2;
@@ -386,33 +427,13 @@ function getDialTexture(edition: WatchEditionSpec): THREE.CanvasTexture {
   const cy = size / 2;
 
   const grad = ctx.createRadialGradient(cx, cy - 110, 24, cx, cy, size * 0.54);
-  if (dialTheme === 'panda') {
-    grad.addColorStop(0, '#f4f0e8');
-    grad.addColorStop(0.58, '#e3ddd2');
-    grad.addColorStop(1, '#c5beb0');
-  } else if (dialTheme === 'champagne') {
-    grad.addColorStop(0, '#f3ebd8');
-    grad.addColorStop(0.55, '#dfd2b5');
-    grad.addColorStop(1, '#b9a682');
-  } else if (dialTheme === 'emerald') {
-    grad.addColorStop(0, '#1c7d5e');
-    grad.addColorStop(0.55, '#0f5440');
-    grad.addColorStop(1, '#062a1f');
-  } else if (dialTheme === 'abyss_blue') {
-    grad.addColorStop(0, '#275a9a');
-    grad.addColorStop(0.55, '#153864');
-    grad.addColorStop(1, '#091a30');
-  } else if (dialTheme === 'obsidian') {
-    grad.addColorStop(0, '#3d4452');
-    grad.addColorStop(0.52, '#242934');
-    grad.addColorStop(1, '#101319');
-  } else {
-    grad.addColorStop(0, '#565d6a');
-    grad.addColorStop(0.56, '#3a404b');
-    grad.addColorStop(1, '#1b1f26');
-  }
+  grad.addColorStop(0, colors[0]);
+  grad.addColorStop(0.55, colors[1]);
+  grad.addColorStop(1, colors[2]);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
+
+  if (pattern) drawDialPattern(ctx, size, pattern, isLightDial);
 
   // Outer perimeter vignette where dial meets angled rehaut (authentic depth)
   const rimShade = ctx.createRadialGradient(cx, cy, size * 0.41, cx, cy, size * 0.5);
@@ -493,7 +514,7 @@ function getDialTexture(edition: WatchEditionSpec): THREE.CanvasTexture {
     for (const sub of subs) {
       ctx.beginPath();
       ctx.arc(sub.x, sub.y, 96, 0, Math.PI * 2);
-      ctx.fillStyle = dialTheme === 'panda' ? '#111318' : '#07090d';
+      ctx.fillStyle = isLightDial ? '#111318' : '#07090d';
       ctx.fill();
 
       for (let r = 16; r <= 88; r += 4.5) {
@@ -540,16 +561,25 @@ function getDialTexture(edition: WatchEditionSpec): THREE.CanvasTexture {
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   texture.flipY = false;
-  dialTextureCache.set(edition.id, texture);
   return texture;
 }
 
 function getBezelTexture(edition: WatchEditionSpec): THREE.CanvasTexture | null {
-  if (edition.bezelTheme === 'none') return null;
-  if (bezelTextureCache.has(edition.id)) {
-    return bezelTextureCache.get(edition.id) ?? null;
-  }
+  const { bezelTheme, watchClass, caseMetal } = edition;
+  if (bezelTheme === 'none') return null;
+  const warm = CASE_METALS[caseMetal].warm ?? false;
+  return getCachedTexture(
+    bezelTextureCache,
+    `${watchClass}:${bezelTheme}:${warm}`,
+    () => drawBezelTexture(watchClass, BEZEL_THEMES[bezelTheme], warm),
+  );
+}
 
+function drawBezelTexture(
+  watchClass: WatchClassId,
+  [inner, outer]: readonly [string, string],
+  warm: boolean,
+): THREE.CanvasTexture {
   const size = 1024;
   const canvas = document.createElement('canvas');
   canvas.width = size * 2;
@@ -560,19 +590,8 @@ function getBezelTexture(edition: WatchEditionSpec): THREE.CanvasTexture | null 
   const cy = size / 2;
 
   const g = ctx.createRadialGradient(cx, cy, size * 0.34, cx, cy, size * 0.5);
-  if (edition.bezelTheme === 'emerald') {
-    g.addColorStop(0, '#072a1e');
-    g.addColorStop(1, '#104936');
-  } else if (edition.bezelTheme === 'navy') {
-    g.addColorStop(0, '#08172b');
-    g.addColorStop(1, '#132e4f');
-  } else if (edition.bezelTheme === 'brown_gold') {
-    g.addColorStop(0, '#1e140e');
-    g.addColorStop(1, '#362318');
-  } else {
-    g.addColorStop(0, '#0b0d11');
-    g.addColorStop(1, '#101318');
-  }
+  g.addColorStop(0, inner);
+  g.addColorStop(1, outer);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, size, size);
 
@@ -580,7 +599,7 @@ function getBezelTexture(edition: WatchEditionSpec): THREE.CanvasTexture | null 
   ctx.translate(cx, cy);
   const rMid = size * 0.436;
 
-  if (edition.watchClass === 'diver') {
+  if (watchClass === 'diver') {
     for (let i = 0; i < 60; i++) {
       const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
       if (i === 0) continue;
@@ -603,8 +622,7 @@ function getBezelTexture(edition: WatchEditionSpec): THREE.CanvasTexture | null 
       }
     }
   } else {
-    const gold = edition.caseMetal !== 'steel';
-    const ink = gold ? '#e9cfa6' : '#e6e9ee';
+    const ink = warm ? '#e9cfa6' : '#e6e9ee';
     ctx.fillStyle = ink;
     ctx.strokeStyle = ink;
     ctx.textAlign = 'center';
@@ -643,7 +661,6 @@ function getBezelTexture(edition: WatchEditionSpec): THREE.CanvasTexture | null 
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   texture.flipY = false;
-  bezelTextureCache.set(edition.id, texture);
   return texture;
 }
 
@@ -724,6 +741,8 @@ export async function loadWatchRig(
     loadDamageMaps(),
   ]);
 
+  const strapTexture = edition.strapHex ? 'leatherPlain' : 'leather';
+
   // Draw and upload textures one per frame instead of all at once
   const prepare = [
     () => damage.crack,
@@ -733,7 +752,7 @@ export async function loadWatchRig(
     () => getSharedTexture('geneva'),
     () => getSharedTexture('perlage'),
     ...(edition.watchClass === 'dress'
-      ? [() => getSharedTexture('leather')]
+      ? [() => getSharedTexture(strapTexture)]
       : []),
     () => getDialTexture(edition),
     () => getBezelTexture(edition),
@@ -762,15 +781,10 @@ export async function loadWatchRig(
   uniforms.uCrack.value = damage.crack;
   uniforms.uHair.value = damage.hair;
 
-  const isLightDial =
-    edition.dialTheme === 'panda' || edition.dialTheme === 'champagne';
+  const dial = DIAL_THEMES[edition.dialTheme];
+  const isLightDial = dial.light ?? false;
   const isChrono = edition.watchClass === 'chronograph';
-  const metal =
-    edition.caseMetal === 'rosegold'
-      ? { mirror: '#eab79c', brushed: '#d9a184', trim: '#e3ab8c' }
-      : edition.caseMetal === 'yellowgold'
-        ? { mirror: '#efd08a', brushed: '#dcbd74', trim: '#e6c67e' }
-        : { mirror: '#e4e7ec', brushed: '#c3c8d0', trim: '#d6dae1' };
+  const metal = CASE_METALS[edition.caseMetal];
 
   const physical = (params: THREE.MeshPhysicalMaterialParameters) =>
     new THREE.MeshPhysicalMaterial(params);
@@ -820,7 +834,12 @@ export async function loadWatchRig(
         const trim = zoneId === 'dial' || zoneId === 'bezel';
         return finishMaterial(
           physical({
-            color: trim ? metal.trim : '#e4c282',
+            color:
+              zoneId === 'dial'
+                ? (dial.hands ?? metal.trim)
+                : trim
+                  ? metal.trim
+                  : '#e4c282',
             metalness: 1,
             roughness: trim ? 0.14 : 0.2,
           }),
@@ -922,8 +941,8 @@ export async function loadWatchRig(
       case 'mat_leather':
         return finishMaterial(
           physical({
-            map: getSharedTexture('leather'),
-            color: edition.leatherHex ?? '#4a3225',
+            map: getSharedTexture(strapTexture),
+            color: edition.strapHex ?? edition.leatherHex ?? '#4a3225',
             roughness: 0.7,
             metalness: 0,
           }),
@@ -944,7 +963,12 @@ export async function loadWatchRig(
         );
       default:
         return finishMaterial(
-          physical({ color: metal.mirror, metalness: 1, roughness: 0.09 }),
+          physical({
+            color:
+              zoneId === 'dial' ? (dial.hands ?? metal.mirror) : metal.mirror,
+            metalness: 1,
+            roughness: 0.09,
+          }),
           uniforms,
           'plain',
           // Polished hands and markers sit safely under the crystal

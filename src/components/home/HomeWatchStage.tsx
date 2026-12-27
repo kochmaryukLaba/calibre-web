@@ -1,16 +1,24 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router';
 import * as THREE from 'three';
-import { ArrowRight, Volume2, VolumeX } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
 import type { ZoneId } from '../../domain/types.ts';
 import {
   createLuxuryStudioEnvironment,
   loadWatchRig,
+  preloadWatchGlb,
   setupWatchStudioLights,
   type WatchRig,
 } from '../watch/watchModelLoader.ts';
 import {
   WATCH_EDITIONS,
+  stepEdition,
   type WatchEditionId,
 } from '../watch/watchEditions.ts';
 import { detectWebGL } from '../watch/detectWebGL.ts';
@@ -674,6 +682,7 @@ export function HomeWatchStage({
         rigRef.current = loaded;
         viewportRef.current?.setAttribute('data-ready', 'true');
         performance.mark('watch-ready');
+        preloadWatchGlb(stepEdition(ed.id, 1).watchClass);
         wakeRef.current();
       })
       .catch(() => {});
@@ -811,33 +820,31 @@ export function HomeWatchStage({
               aria-label="Choose a watch"
               className="-ml-2 flex"
             >
-              {WATCH_EDITIONS.map((ed) => {
-                const active = ed.id === editionId;
-                return (
-                  <button
-                    key={ed.id}
-                    type="button"
-                    aria-label={ed.name}
-                    aria-pressed={active}
-                    title={ed.name}
-                    onClick={() => onSelectEdition(ed.id)}
-                    className="grid h-9 w-[1.875rem] cursor-pointer place-items-center rounded-full"
-                  >
-                    <span
-                      className={`h-3.5 w-3.5 rounded-full border border-white/30 outline-offset-[3px] transition-[outline-color] ${
-                        active
-                          ? 'outline outline-1 outline-brass'
-                          : 'outline outline-1 outline-transparent'
-                      }`}
-                      style={{ backgroundColor: ed.swatchHex }}
-                      aria-hidden="true"
-                    />
-                  </button>
-                );
-              })}
+              {([-1, 1] as const).map((by) => (
+                <button
+                  key={by}
+                  type="button"
+                  aria-label={by === 1 ? 'Next watch' : 'Previous watch'}
+                  onClick={() => onSelectEdition(stepEdition(editionId, by).id)}
+                  className="grid h-11 w-11 cursor-pointer place-items-center rounded-full text-text transition-colors hover:text-brass"
+                >
+                  {by === 1 ? (
+                    <ChevronRight className="h-5 w-5" aria-hidden="true" />
+                  ) : (
+                    <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+                  )}
+                </button>
+              ))}
             </div>
-            <span className="ml-2 truncate text-xs text-muted">
+            <span
+              className="ml-1 min-w-0 truncate text-sm text-text"
+              aria-live="polite"
+            >
               {activeEdition.name}
+            </span>
+            <span className="ml-2 shrink-0 text-xs text-muted tabular-nums">
+              {WATCH_EDITIONS.indexOf(activeEdition) + 1} of{' '}
+              {WATCH_EDITIONS.length}
             </span>
             <button
               type="button"

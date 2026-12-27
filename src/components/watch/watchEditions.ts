@@ -2,11 +2,20 @@ import type { WatchClassId } from '../../domain/types.ts';
 
 export type WatchEditionId =
   | 'chrono_anthracite'
-  | 'chrono_rosegold_panda'
   | 'diver_abyss_blue'
-  | 'diver_emerald'
   | 'dress_obsidian'
-  | 'dress_champagne_gold';
+  | 'chrono_salmon'
+  | 'diver_bronze'
+  | 'dress_night_sky'
+  | 'chrono_rosegold_panda'
+  | 'diver_emerald'
+  | 'dress_champagne_gold'
+  | 'chrono_stealth'
+  | 'diver_signal_orange'
+  | 'dress_burgundy'
+  | 'chrono_meteorite'
+  | 'diver_polar'
+  | 'dress_ice_blue';
 
 export interface WatchEditionSpec {
   id: WatchEditionId;
@@ -15,18 +24,37 @@ export interface WatchEditionSpec {
   reference: string;
   materialLabel: string;
   swatchHex: string;
-  caseMetal: 'steel' | 'rosegold' | 'yellowgold';
+  caseMetal:
+    | 'steel'
+    | 'platinum'
+    | 'black'
+    | 'bronze'
+    | 'rosegold'
+    | 'yellowgold';
   dialTheme:
     | 'anthracite'
     | 'panda'
+    | 'salmon'
+    | 'stealth'
+    | 'meteorite'
     | 'abyss_blue'
     | 'emerald'
+    | 'bronze_fume'
+    | 'signal_orange'
+    | 'polar'
     | 'obsidian'
-    | 'champagne';
+    | 'champagne'
+    | 'burgundy'
+    | 'ice_blue'
+    | 'night_sky';
   bezelTheme: 'black' | 'brown_gold' | 'navy' | 'emerald' | 'none';
+  /** Tint of the brown alligator strap */
   leatherHex?: string;
+  /** Strap dyed in this colour */
+  strapHex?: string;
 }
 
+/** Classes alternate, so stepping through the list always brings a different watch. */
 export const WATCH_EDITIONS: readonly WatchEditionSpec[] = [
   {
     id: 'chrono_anthracite',
@@ -40,17 +68,6 @@ export const WATCH_EDITIONS: readonly WatchEditionSpec[] = [
     bezelTheme: 'black',
   },
   {
-    id: 'chrono_rosegold_panda',
-    watchClass: 'chronograph',
-    name: 'Calibre CS1 Rose Gold',
-    reference: 'Ref. CS1.18R',
-    materialLabel: '18k Rose Gold · Panda',
-    swatchHex: '#d49a7a',
-    caseMetal: 'rosegold',
-    dialTheme: 'panda',
-    bezelTheme: 'brown_gold',
-  },
-  {
     id: 'diver_abyss_blue',
     watchClass: 'diver',
     name: 'Abyss 300M Deep Blue',
@@ -60,17 +77,6 @@ export const WATCH_EDITIONS: readonly WatchEditionSpec[] = [
     caseMetal: 'steel',
     dialTheme: 'abyss_blue',
     bezelTheme: 'navy',
-  },
-  {
-    id: 'diver_emerald',
-    watchClass: 'diver',
-    name: 'Abyss 300M Emerald',
-    reference: 'Ref. 300.12G',
-    materialLabel: '904L Steel · Emerald Ceramic',
-    swatchHex: '#0f4c3a',
-    caseMetal: 'steel',
-    dialTheme: 'emerald',
-    bezelTheme: 'emerald',
   },
   {
     id: 'dress_obsidian',
@@ -85,6 +91,62 @@ export const WATCH_EDITIONS: readonly WatchEditionSpec[] = [
     leatherHex: '#3c261b',
   },
   {
+    id: 'chrono_salmon',
+    watchClass: 'chronograph',
+    name: 'Calibre CS1 Salmon',
+    reference: 'Ref. CS1.904S',
+    materialLabel: '904L Steel · Salmon Dial',
+    swatchHex: '#dc9477',
+    caseMetal: 'steel',
+    dialTheme: 'salmon',
+    bezelTheme: 'black',
+  },
+  {
+    id: 'diver_bronze',
+    watchClass: 'diver',
+    name: 'Abyss 300M Bronze',
+    reference: 'Ref. 300.12Z',
+    materialLabel: 'Bronze · Smoked Dial',
+    swatchHex: '#7a4a22',
+    caseMetal: 'bronze',
+    dialTheme: 'bronze_fume',
+    bezelTheme: 'brown_gold',
+  },
+  {
+    id: 'dress_night_sky',
+    watchClass: 'dress',
+    name: 'Genève Night Sky',
+    reference: 'Ref. 108.38N',
+    materialLabel: 'Platinum · Aventurine Glass',
+    swatchHex: '#16306c',
+    caseMetal: 'platinum',
+    dialTheme: 'night_sky',
+    bezelTheme: 'none',
+    strapHex: '#1c2c52',
+  },
+  {
+    id: 'chrono_rosegold_panda',
+    watchClass: 'chronograph',
+    name: 'Calibre CS1 Rose Gold',
+    reference: 'Ref. CS1.18R',
+    materialLabel: '18k Rose Gold · Panda',
+    swatchHex: '#d49a7a',
+    caseMetal: 'rosegold',
+    dialTheme: 'panda',
+    bezelTheme: 'brown_gold',
+  },
+  {
+    id: 'diver_emerald',
+    watchClass: 'diver',
+    name: 'Abyss 300M Emerald',
+    reference: 'Ref. 300.12G',
+    materialLabel: '904L Steel · Emerald Ceramic',
+    swatchHex: '#0f4c3a',
+    caseMetal: 'steel',
+    dialTheme: 'emerald',
+    bezelTheme: 'emerald',
+  },
+  {
     id: 'dress_champagne_gold',
     watchClass: 'dress',
     name: 'Genève Champagne Gold',
@@ -95,6 +157,74 @@ export const WATCH_EDITIONS: readonly WatchEditionSpec[] = [
     dialTheme: 'champagne',
     bezelTheme: 'none',
     leatherHex: '#1a1817',
+  },
+  {
+    id: 'chrono_stealth',
+    watchClass: 'chronograph',
+    name: 'Calibre CS1 Stealth',
+    reference: 'Ref. CS1.904K',
+    materialLabel: 'Black Steel · Black Dial',
+    swatchHex: '#101215',
+    caseMetal: 'black',
+    dialTheme: 'stealth',
+    bezelTheme: 'black',
+  },
+  {
+    id: 'diver_signal_orange',
+    watchClass: 'diver',
+    name: 'Abyss 300M Signal Orange',
+    reference: 'Ref. 300.12O',
+    materialLabel: '904L Steel · Black Ceramic',
+    swatchHex: '#ee6510',
+    caseMetal: 'steel',
+    dialTheme: 'signal_orange',
+    bezelTheme: 'black',
+  },
+  {
+    id: 'dress_burgundy',
+    watchClass: 'dress',
+    name: 'Genève Burgundy',
+    reference: 'Ref. 108.18B',
+    materialLabel: '18k Rose Gold · Guilloché Dial',
+    swatchHex: '#6f1626',
+    caseMetal: 'rosegold',
+    dialTheme: 'burgundy',
+    bezelTheme: 'none',
+    strapHex: '#5a1a22',
+  },
+  {
+    id: 'chrono_meteorite',
+    watchClass: 'chronograph',
+    name: 'Calibre CS1 Meteorite',
+    reference: 'Ref. CS1.904M',
+    materialLabel: '904L Steel · Meteorite Dial',
+    swatchHex: '#8a919b',
+    caseMetal: 'steel',
+    dialTheme: 'meteorite',
+    bezelTheme: 'black',
+  },
+  {
+    id: 'diver_polar',
+    watchClass: 'diver',
+    name: 'Abyss 300M Polar',
+    reference: 'Ref. 300.12W',
+    materialLabel: '904L Steel · White Dial',
+    swatchHex: '#eceeef',
+    caseMetal: 'steel',
+    dialTheme: 'polar',
+    bezelTheme: 'black',
+  },
+  {
+    id: 'dress_ice_blue',
+    watchClass: 'dress',
+    name: 'Genève Ice Blue',
+    reference: 'Ref. 108.38P',
+    materialLabel: 'Platinum · Guilloché Dial',
+    swatchHex: '#aecbdb',
+    caseMetal: 'platinum',
+    dialTheme: 'ice_blue',
+    bezelTheme: 'none',
+    strapHex: '#2b4560',
   },
 ] as const;
 
@@ -115,4 +245,11 @@ export function getEditionById(
     if (found) return found;
   }
   return getDefaultEditionForClass(fallbackClass);
+}
+
+/** The edition before or after this one, round the list. */
+export function stepEdition(id: WatchEditionId, by: 1 | -1): WatchEditionSpec {
+  const index = WATCH_EDITIONS.findIndex((e) => e.id === id);
+  const { length } = WATCH_EDITIONS;
+  return WATCH_EDITIONS[(index + by + length) % length];
 }
