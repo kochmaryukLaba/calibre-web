@@ -36,13 +36,13 @@ export async function expectNoSidewaysScroll(page: Page) {
   expect(extra, 'pixels wider than the screen').toBeLessThanOrEqual(0);
 }
 
-/** Opens a workshop page and signs in as the owner when the workshop asks who is there. */
-export async function openWorkshop(page: Page, path: string) {
+/** Opens a workshop page and signs in when the workshop asks who is there. */
+export async function openWorkshop(page: Page, path: string, person = 'Owner') {
   await page.goto(path);
-  const owner = page.getByRole('button', { name: /^Owner/ });
-  const heading = page.getByRole('heading', { name: /^(Workshop Board|Bench Schedule)$/ });
-  await expect(owner.or(heading).first()).toBeVisible();
-  if (await owner.isVisible()) await owner.click();
+  const signIn = page.getByRole('button', { name: new RegExp(`^${person}`) });
+  const heading = page.getByRole('heading', { name: /^(Workshop Board|Your bench|Bench Schedule)$/ });
+  await expect(signIn.or(heading).first()).toBeVisible();
+  if (await signIn.isVisible()) await signIn.click();
   await expect(heading).toBeVisible();
 }
 

@@ -92,6 +92,44 @@ test('an order is moved and put back', async ({ page, isMobile }) => {
   await expect(block).toHaveAttribute('title', /10:00–12:40 UTC$/);
 });
 
+test('a watchmaker sees only their own bench', async ({ page }) => {
+  const sections = page.getByRole('navigation', { name: 'Workshop sections' });
+  const dialog = page.getByRole('dialog');
+  // CS-1040 belongs to Henrik and CS-1038 to Marco, both wait in Received
+  const own = page.getByText('CS-1040', { exact: true }).filter({ visible: true });
+  const foreign = page.getByText('CS-1038', { exact: true }).filter({ visible: true });
+
+  await openWorkshop(page, '/workshop');
+  await expect(sections.getByRole('link', { name: 'Overview' })).toBeVisible();
+  await expect(own).toHaveCount(1);
+  await expect(foreign).toHaveCount(1);
+  await page.getByRole('button', { name: /^Sign out/ }).click();
+
+  await openWorkshop(page, '/workshop', 'Henrik Lindholm');
+  await expect(sections.getByRole('link', { name: 'Schedule' })).toBeVisible();
+  await expect(sections.getByRole('link', { name: 'Overview' })).toHaveCount(0);
+  await expect(own).toHaveCount(1);
+  await expect(foreign).toHaveCount(0);
+  await expectNoSidewaysScroll(page);
+
+  // A link does not open what the menu hides
+  await page.goto('/workshop?order=bk-1040');
+  await expect(dialog).toContainText('CS-1040');
+  await page.goto('/workshop?order=bk-1038');
+  await expect(page.getByText('CS-1038 is on the bench of Marco Bellini.')).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.goto('/workshop/overview');
+  await expect(
+    page.getByRole('heading', { name: 'Only the owner sees this page' }),
+  ).toBeVisible();
+
+  // His schedule for a day when all four watchmakers are busy
+  await page.goto('/workshop/schedule?date=2027-01-13');
+  const blocks = page.locator('button[title^="CS-"]').filter({ visible: true });
+  await expect(blocks).toHaveCount(1);
+  await expect(blocks).toHaveAttribute('title', /^CS-1035/);
+});
+
 test('a watch is booked with the keyboard only', async ({ page, isMobile }) => {
   test.skip(isMobile, 'A phone has no keyboard');
   await page.goto('/book');
