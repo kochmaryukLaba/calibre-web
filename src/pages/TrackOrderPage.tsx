@@ -18,7 +18,7 @@ import {
   formatUtcDateTime,
 } from '../domain/format.ts';
 import { WatchViewer3D } from '../components/watch/WatchViewer3D.tsx';
-import { getDefaultEditionForClass } from '../components/watch/watchEditions.ts';
+import { getEditionForWatch } from '../components/watch/watchEditions.ts';
 import { WatchSchematic2D } from '../components/watch/WatchSchematic2D.tsx';
 import { AddToCalendar } from '../components/track/AddToCalendar.tsx';
 import { rebookPath } from '../domain/rebook.ts';
@@ -233,7 +233,7 @@ export function TrackOrderPage() {
                 key={matchedOrder.id}
                 watchClass={matchedOrder.watch.watchClass}
                 editionId={
-                  getDefaultEditionForClass(matchedOrder.watch.watchClass).id
+                  getEditionForWatch(matchedOrder.watch).id
                 }
                 selectedZones={askedZones}
                 exploded={matchedOrder.status === 'in_service'}

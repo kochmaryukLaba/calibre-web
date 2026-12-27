@@ -205,7 +205,10 @@ export class LocalSource implements DataSource {
         ) {
           // Sessions saved by earlier versions keep their data
           parsed.snapshot.workRequests ??= [];
-          for (const watch of parsed.snapshot.watches) watch.serial ??= '';
+          for (const watch of parsed.snapshot.watches) {
+            watch.serial ??= '';
+            watch.finish ??= '';
+          }
           for (const booking of parsed.snapshot.bookings) {
             booking.rescheduledFrom ??= null;
             booking.cancelledByClient ??= false;
@@ -279,6 +282,10 @@ export class LocalSource implements DataSource {
     const watchModel = input.watchModel.trim();
     const watchReference = input.watchReference.trim();
     const watchSerial = validateSerial(input.watchSerial ?? '');
+    const watchFinish = input.watchFinish ?? '';
+    if (!/^[a-z0-9_]{0,40}$/.test(watchFinish)) {
+      throw new DataSourceError('validation', 'Unknown watch finish.');
+    }
 
     if (!clientName) {
       throw new DataSourceError('validation', 'Client name is required.');
@@ -359,6 +366,7 @@ export class LocalSource implements DataSource {
       model: watchModel,
       reference: watchReference,
       serial: watchSerial,
+      finish: watchFinish,
       watchClass: input.watchClass,
     };
     snapshot.watches.push(watch);

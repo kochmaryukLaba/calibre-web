@@ -542,6 +542,7 @@ export function createDemoSnapshot(
         model: spec.model,
         reference: spec.reference,
         serial: spec.serial ?? '',
+        finish: '',
         watchClass: spec.watchClass,
       });
     }

@@ -247,6 +247,41 @@ export function getEditionById(
   return getDefaultEditionForClass(fallbackClass);
 }
 
+/** How the fictional demo models look when nobody picked a finish */
+const MODEL_LOOKS: Record<string, WatchEditionId> = {
+  'Orbit Chronograph': 'chrono_anthracite',
+  'Meridian Chronograph': 'chrono_meteorite',
+  'Navigator Chronograph': 'chrono_stealth',
+  'Regatta Timer': 'chrono_salmon',
+  'Harbour 39': 'diver_abyss_blue',
+  'Tideline GMT': 'diver_signal_orange',
+  'Deepwater Date': 'diver_emerald',
+  'Abyssal Automatic': 'diver_bronze',
+  'Slimline Thirty-Eight': 'dress_champagne_gold',
+  'Winter Field': 'dress_ice_blue',
+  'Carré Louis': 'dress_burgundy',
+  'Classic Sector': 'dress_night_sky',
+};
+
+/** The look of a watch in an order: the picked finish, else the look of its model, else of its class. */
+export function getEditionForWatch({
+  watchClass,
+  finish,
+  model,
+}: {
+  watchClass: WatchClassId;
+  finish: string;
+  model: string;
+}): WatchEditionSpec {
+  const known = (id: string | undefined) =>
+    WATCH_EDITIONS.find((e) => e.id === id && e.watchClass === watchClass);
+  return (
+    known(finish) ??
+    known(MODEL_LOOKS[model]) ??
+    getDefaultEditionForClass(watchClass)
+  );
+}
+
 /** The edition before or after this one, round the list. */
 export function stepEdition(id: WatchEditionId, by: 1 | -1): WatchEditionSpec {
   const index = WATCH_EDITIONS.findIndex((e) => e.id === id);

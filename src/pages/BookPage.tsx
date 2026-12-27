@@ -39,6 +39,7 @@ import { WatchViewer3D } from '../components/watch/WatchViewer3D.tsx';
 import {
   WATCH_EDITIONS,
   getDefaultEditionForClass,
+  getEditionForWatch,
   type WatchEditionId,
 } from '../components/watch/watchEditions.ts';
 import { EditionPicker } from '../components/watch/EditionPicker.tsx';
@@ -190,7 +191,9 @@ function BookingForm({
     ) {
       return param;
     }
-    return getDefaultEditionForClass(initialClass).id;
+    return previous
+      ? getEditionForWatch(previous.watch).id
+      : getDefaultEditionForClass(initialClass).id;
   });
   const [selections, setSelections] =
     useState<ServiceSelection[]>(initialSelections);
@@ -384,6 +387,7 @@ function BookingForm({
         watchModel,
         watchReference,
         watchSerial,
+        watchFinish: editionId,
         notes,
       });
       navigate(`/book/confirmed/${created.id}`);

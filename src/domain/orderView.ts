@@ -77,6 +77,7 @@ export function buildOrderViews(
         model: 'Mechanical',
         reference: '',
         serial: '',
+        finish: '',
         watchClass: 'dress' as const,
       };
       const watchmaker =

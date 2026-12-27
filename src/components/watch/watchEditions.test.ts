@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { WATCH_EDITIONS, getDefaultEditionForClass, stepEdition } from './watchEditions.ts';
+import { createDemoSnapshot } from '../../data/seed.ts';
+import { CATALOG } from '../../data/catalog.ts';
+import {
+  WATCH_EDITIONS,
+  getDefaultEditionForClass,
+  getEditionForWatch,
+  stepEdition,
+} from './watchEditions.ts';
 
 describe('watch editions', () => {
   it('offers five finishes of every class under unique names', () => {
@@ -15,6 +22,21 @@ describe('watch editions', () => {
     expect(getDefaultEditionForClass('chronograph').id).toBe('chrono_anthracite');
     expect(getDefaultEditionForClass('diver').id).toBe('diver_abyss_blue');
     expect(getDefaultEditionForClass('dress').id).toBe('dress_obsidian');
+  });
+
+  it('shows the picked finish, and falls back when it is missing or from another class', () => {
+    const look = (finish: string, model = 'Winter Field') =>
+      getEditionForWatch({ watchClass: 'dress', finish, model }).id;
+    expect(look('dress_burgundy')).toBe('dress_burgundy');
+    expect(look('')).toBe('dress_ice_blue');
+    expect(look('diver_bronze')).toBe('dress_ice_blue');
+    expect(look('dress_gone', 'Unknown')).toBe('dress_obsidian');
+  });
+
+  it('gives the demo watches different looks', () => {
+    const { watches } = createDemoSnapshot(CATALOG, '2026-12-27T12:00:00.000Z');
+    const looks = new Set(watches.map((w) => getEditionForWatch(w).id));
+    expect(looks.size).toBeGreaterThanOrEqual(10);
   });
 
   it('steps round the whole list, another class every time', () => {

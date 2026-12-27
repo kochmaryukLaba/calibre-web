@@ -87,7 +87,7 @@ const order = (startsAt: string, watchmakerId = 'claire') => ({
   watchClass: 'chronograph' as const, watchmakerId, startsAt, handoffMode: 'studio' as const,
   clientName: 'Oliver Sterling', clientPhone: '+1 (415) 555-0190',
   watchBrand: 'Aldermoor', watchModel: 'Orbit Chronograph', watchReference: 'AO.4210.01',
-  watchSerial: 'DX-9000 1234', notes: 'Keep the patina',
+  watchSerial: 'DX-9000 1234', watchFinish: 'chrono_salmon', notes: 'Keep the patina',
   items: [{ serviceId: 'overhaul', zoneId: 'movement' as const }, { serviceId: 'pressure_test', zoneId: null }],
 });
 
@@ -97,6 +97,7 @@ const STEPS: Step[] = [
   ['free times next to a busy bench', (s) => s.getSlots({ dateUtc: day(3, 0).slice(0, 10), durationMinutes: 60, watchmakerId: 'henrik' })],
   ['book', async (s) => { await s.createBooking(order(day(9, 12))); }],
   ['refuse the same time twice', (s) => s.createBooking(order(day(9, 13)))],
+  ['refuse a malformed finish', (s) => s.createBooking({ ...order(day(12, 12)), watchFinish: '<b>' })],
   ['refuse a service on the wrong part', (s) => s.createBooking({ ...order(day(12, 12)), items: [{ serviceId: 'overhaul', zoneId: 'dial' }] })],
   ['move the visit', async (s) => { await s.rescheduleBooking(await id(s, 'CS-1041'), day(10, 11)); }],
   ['discount and other work', async (s) => { await s.updateOrder(await id(s, 'CS-1041'), { discountPct: 10, notes: 'Agreed by phone', items: [{ serviceId: 'overhaul', zoneId: 'movement' }] }); }],

@@ -153,6 +153,7 @@ interface DbSnapshot {
     model: string;
     reference: string;
     serial: string;
+    finish: string;
     watch_class: string;
   }[];
   bookings: DbBooking[];
@@ -213,6 +214,7 @@ export function mapSnapshot(db: DbSnapshot): DataSnapshot {
       model: w.model,
       reference: w.reference,
       serial: w.serial,
+      finish: w.finish,
       watchClass: w.watch_class as WatchClassId,
     })),
     bookings: db.bookings.map(mapBooking),
@@ -427,6 +429,7 @@ export class SupabaseSource implements DataSource {
       watch_model: input.watchModel,
       watch_reference: input.watchReference,
       watch_serial: input.watchSerial ?? '',
+      watch_finish: input.watchFinish ?? '',
       notes: input.notes ?? '',
       items: input.items.map((item) => ({
         service_id: item.serviceId,

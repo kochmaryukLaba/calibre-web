@@ -61,7 +61,8 @@ async function main() {
   console.log('PASS: RLS isolation between two anonymous sessions');
 
   // 2. Price tamper check
-  const futureStart = new Date(Date.now() + 5 * 86_400_000);
+  // Beyond the demo orders, which fill the coming two weeks
+  const futureStart = new Date(Date.now() + 30 * 86_400_000);
   futureStart.setUTCHours(14, 0, 0, 0);
   const { error: tamperErr } = await clientA.rpc('create_booking', {
     p_demo_id: demoA.id,
@@ -94,6 +95,7 @@ async function main() {
         client_phone: '+1 (415) 555-0198',
         watch_brand: 'Aldermoor',
         watch_model: 'Orbit',
+        watch_finish: 'chrono_salmon',
         items: [
           { service_id: 'overhaul', zone_id: 'movement' },
           { service_id: 'pressure_test', zone_id: null },
@@ -154,6 +156,12 @@ async function main() {
     );
   }
   console.log('PASS: One of eight parallel bookings wins the slot');
+
+  const { data: watch } = await clientA.from('watches').select('finish').eq('id', created.watch_id).single();
+  if (watch?.finish !== 'chrono_salmon') {
+    throw new Error('The order did not keep the watch finish');
+  }
+  console.log('PASS: The order keeps the watch finish');
 
   // The workshop hands the order to another watchmaker at another time
   const { data: moved, error: moveErr } = await clientA

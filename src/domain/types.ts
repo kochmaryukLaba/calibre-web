@@ -125,6 +125,8 @@ export interface Watch {
   reference: string;
   /** Empty when not recorded */
   serial: string;
+  /** The finish picked in the 3D view, empty when nobody picked one */
+  finish: string;
   watchClass: WatchClassId;
 }
 
@@ -276,6 +278,7 @@ export interface CreateBookingInput {
   watchModel: string;
   watchReference: string;
   watchSerial?: string;
+  watchFinish?: string;
   notes?: string;
 }
 
