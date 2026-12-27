@@ -25,4 +25,9 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    // The test runner hands out fixtures through a function called `use`
+    files: ['e2e/**/*.ts'],
+    rules: { 'react-hooks/rules-of-hooks': 'off' },
+  },
 );

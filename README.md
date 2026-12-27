@@ -63,6 +63,7 @@ npm run dev
 | --- | --- |
 | `npm run api` | Backend with demo orders on `localhost:8787` |
 | `npm test` | Business rules, SQL migrations (in PGlite), HTTP API and webhooks |
+| `npm run test:e2e` | Main path in your installed Chrome, on desktop and phone sizes |
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | ESLint |
 | `npm run build` | Production build |
