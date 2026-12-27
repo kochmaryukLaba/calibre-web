@@ -94,10 +94,15 @@ export function BookPage() {
   if (again && loading) {
     return <div className="py-12 text-sm text-muted">Loading your watch…</div>;
   }
+  const previous = again
+    ? orders.find((o) => o.number === again)
+    : undefined;
   return (
     <BookingForm
-      key={again}
-      previous={orders.find((o) => o.number === again)}
+      // Opened by a link, the page may show before the shared session has loaded.
+      // Its order has another id, so the form starts over with the right watch.
+      key={previous?.id ?? 'new'}
+      previous={previous}
       withContacts={wantsContacts(state)}
     />
   );
