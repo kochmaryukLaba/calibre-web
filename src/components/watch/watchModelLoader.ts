@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import type { WatchClassId, ZoneId } from '../../domain/types.ts';
+import { isSoftwareWebGL } from './detectWebGL.ts';
 import {
   getEditionById,
   type WatchEditionId,
@@ -201,7 +202,9 @@ export function createLuxuryStudioEnvironment(
   addPanel(2.4, 10, [-8, -1, -4.5], '#bcd2ff', 2.6);
   addPanel(10, 2, [1, -7.5, -1.5], '#f2e6d2', 1.5);
 
-  const rt = pmrem.fromScene(envScene, 0.012, 0.1, 100, { size: 512 });
+  // Reflections are the slowest part of loading when the processor draws them
+  const size = isSoftwareWebGL() ? 64 : 512;
+  const rt = pmrem.fromScene(envScene, 0.012, 0.1, 100, { size });
   pmrem.dispose();
   envScene.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
@@ -220,7 +223,7 @@ export function setupWatchStudioLights(
   scene: THREE.Scene,
   renderer: THREE.WebGLRenderer,
 ): void {
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !isSoftwareWebGL();
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
   const key = new THREE.DirectionalLight('#fff3e2', 2.1);
@@ -412,17 +415,23 @@ function getDialTexture(edition: WatchEditionSpec): THREE.CanvasTexture {
   );
 }
 
+/** Dial and bezel are drawn at double size, except when the processor draws the page */
+function textureDetail(): number {
+  return isSoftwareWebGL() ? 1 : 2;
+}
+
 function drawDialTexture({
   watchClass,
   dialTheme,
 }: WatchEditionSpec): THREE.CanvasTexture {
   const { colors, light: isLightDial = false, pattern } = DIAL_THEMES[dialTheme];
+  const detail = textureDetail();
   const size = 1024;
   const canvas = document.createElement('canvas');
-  canvas.width = size * 2;
-  canvas.height = size * 2;
+  canvas.width = size * detail;
+  canvas.height = size * detail;
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(2, 2);
+  ctx.scale(detail, detail);
   const cx = size / 2;
   const cy = size / 2;
 
@@ -580,12 +589,13 @@ function drawBezelTexture(
   [inner, outer]: readonly [string, string],
   warm: boolean,
 ): THREE.CanvasTexture {
+  const detail = textureDetail();
   const size = 1024;
   const canvas = document.createElement('canvas');
-  canvas.width = size * 2;
-  canvas.height = size * 2;
+  canvas.width = size * detail;
+  canvas.height = size * detail;
   const ctx = canvas.getContext('2d')!;
-  ctx.scale(2, 2);
+  ctx.scale(detail, detail);
   const cx = size / 2;
   const cy = size / 2;
 

@@ -8,7 +8,11 @@ import {
   type WatchRig,
 } from './watchModelLoader.ts';
 import type { WatchEditionId } from './watchEditions.ts';
-import { detectWebGL } from './detectWebGL.ts';
+import {
+  SOFTWARE_PIXEL_RATIO,
+  detectWebGL,
+  isSoftwareWebGL,
+} from './detectWebGL.ts';
 import { WatchSchematic2D } from './WatchSchematic2D.tsx';
 import type { WatchClassId, ZoneId } from '../../domain/types.ts';
 
@@ -165,9 +169,10 @@ export function WatchViewer3D({
     const container = containerRef.current;
     if (!container) return;
 
-    const reducedMotion = window.matchMedia(
-      '(prefers-reduced-motion: reduce)',
-    ).matches;
+    const software = isSoftwareWebGL();
+    // Without a graphics card every frame is expensive, so the watch stands still too
+    const reducedMotion =
+      software || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(
@@ -181,7 +186,7 @@ export function WatchViewer3D({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: true,
+        antialias: !software,
         alpha: true,
         powerPreference: 'high-performance',
       });
@@ -190,7 +195,9 @@ export function WatchViewer3D({
       return;
     }
 
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    renderer.setPixelRatio(
+      software ? SOFTWARE_PIXEL_RATIO : Math.min(window.devicePixelRatio || 1, 1.5),
+    );
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.02;

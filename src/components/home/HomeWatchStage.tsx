@@ -21,7 +21,11 @@ import {
   stepEdition,
   type WatchEditionId,
 } from '../watch/watchEditions.ts';
-import { detectWebGL } from '../watch/detectWebGL.ts';
+import {
+  SOFTWARE_PIXEL_RATIO,
+  detectWebGL,
+  isSoftwareWebGL,
+} from '../watch/detectWebGL.ts';
 import { WatchSchematic2D } from '../watch/WatchSchematic2D.tsx';
 import { BeatTrace } from '../hero/BeatTrace.tsx';
 import { EscapementAudio } from '../hero/escapementAudio.ts';
@@ -118,7 +122,9 @@ export function HomeWatchStage({
   const [webglAvailable] = useState<boolean>(() => detectWebGL());
   const [reducedMotion] = useState<boolean>(() =>
     typeof window !== 'undefined'
-      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? window.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+        // Without a graphics card every frame is expensive
+        isSoftwareWebGL()
       : false,
   );
 
@@ -273,7 +279,7 @@ export function HomeWatchStage({
     try {
       renderer = new THREE.WebGLRenderer({
         canvas,
-        antialias: true,
+        antialias: !isSoftwareWebGL(),
         alpha: true,
         powerPreference: 'high-performance',
       });
@@ -306,7 +312,9 @@ export function HomeWatchStage({
       stageH = Math.max(1, viewport.clientHeight);
       isWide = window.innerWidth >= 1024;
       isExtraWide = window.innerWidth >= 1280;
-      const rawDpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      const rawDpr = isSoftwareWebGL()
+        ? SOFTWARE_PIXEL_RATIO
+        : Math.min(window.devicePixelRatio || 1, 1.75);
       const fit = Math.min(
         1,
         Math.sqrt(MAX_PIXELS / (stageW * stageH * rawDpr * rawDpr)),
