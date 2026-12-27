@@ -63,9 +63,12 @@ function ClientOrders({ orders }: { orders: OrderView[] }) {
   );
 }
 
+const CLIENTS_STEP = 25;
+
 export function WorkshopClientsPage() {
   const { snapshot, orders, loading, error } = useData();
   const [query, setQuery] = useState('');
+  const [limit, setLimit] = useState(CLIENTS_STEP);
   const [searchParams, setSearchParams] = useSearchParams();
   const expandedClientId = searchParams.get('client');
   const setExpandedClientId = (id: string | null) =>
@@ -116,6 +119,11 @@ export function WorkshopClientsPage() {
             w.model.toLowerCase().includes(q) ||
             w.reference.toLowerCase().includes(q),
         );
+      })
+      .sort((a, b) => {
+        // Orders come newest first, so the first one is the latest booking
+        const latest = (row: typeof a) => Date.parse(row.clientOrders[0]?.createdAt ?? '') || 0;
+        return latest(b) - latest(a) || a.client.name.localeCompare(b.client.name);
       });
   }, [snapshot, orders, query]);
 
@@ -130,6 +138,10 @@ export function WorkshopClientsPage() {
       </Panel>
     );
   }
+
+  // A client opened from a link is always in the visible part
+  const opened = rows.findIndex((r) => r.client.id === expandedClientId);
+  const visible = rows.slice(0, Math.max(limit, opened + 1));
 
   return (
     <div className="space-y-5">
@@ -152,7 +164,10 @@ export function WorkshopClientsPage() {
             <input
               type="search"
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setLimit(CLIENTS_STEP);
+              }}
               placeholder="Search name, phone, brand, ref…"
               aria-label="Search clients"
               className="w-full rounded-[6px] border border-line bg-raised pl-8 pr-3 py-3 lg:py-2 text-xs text-text placeholder:text-muted"
@@ -189,7 +204,7 @@ export function WorkshopClientsPage() {
       ) : (
         <>
         <ul className="space-y-2.5 md:hidden">
-          {rows.map(({ client, watches, clientOrders, totalSpend }) => {
+          {visible.map(({ client, watches, clientOrders, totalSpend }) => {
             const expanded = expandedClientId === client.id;
             return (
               <li key={client.id} data-client={client.id} className="scroll-mt-28">
@@ -246,7 +261,7 @@ export function WorkshopClientsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {rows.map(({ client, watches, clientOrders, totalSpend }) => {
+              {visible.map(({ client, watches, clientOrders, totalSpend }) => {
                 const expanded = expandedClientId === client.id;
                 return (
                   <Fragment key={client.id}>
@@ -309,6 +324,13 @@ export function WorkshopClientsPage() {
             </tbody>
           </table>
         </Panel>
+        {visible.length < rows.length && (
+          <div className="text-center">
+            <Button size="sm" onClick={() => setLimit(visible.length + CLIENTS_STEP)}>
+              Show {Math.min(CLIENTS_STEP, rows.length - visible.length)} more
+            </Button>
+          </div>
+        )}
         </>
       )}
     </div>

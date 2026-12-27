@@ -108,17 +108,22 @@ describe('Public API: HTTP gateway on a real database', () => {
 
   it('pages through all orders without gaps or repeats', async () => {
     await clearLimits();
-    const all = (await send('GET', '/v1/orders?limit=100')).body;
-    expect(all.next_cursor).toBeNull();
-    const seen: string[] = [];
-    let cursor: string | null = null;
-    do {
-      const page: { data: { number: string }[]; next_cursor: string | null } = (await send('GET', `/v1/orders?limit=2${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)).body;
-      seen.push(...page.data.map((o) => o.number));
-      cursor = page.next_cursor;
-    } while (cursor);
-    expect(seen).toEqual(all.data.map((o: { number: string }) => o.number));
-    expect(seen.length).toBeGreaterThan(4);
+    const walk = async (limit: number) => {
+      const seen: string[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: { data: { number: string }[]; next_cursor: string | null } = (await send('GET', `/v1/orders?limit=${limit}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`)).body;
+        expect(page.data.length).toBeLessThanOrEqual(limit);
+        seen.push(...page.data.map((o) => o.number));
+        cursor = page.next_cursor;
+      } while (cursor);
+      return seen;
+    };
+    const seen = await walk(17);
+    expect(seen).toEqual(await walk(100));
+    expect(new Set(seen).size).toBe(seen.length);
+    const total = await pg.db.query<{ n: number }>('SELECT count(*)::integer AS n FROM public.bookings WHERE demo_id = $1', [demoId]);
+    expect(seen.length).toBe(total.rows[0].n);
     expect((await send('GET', '/v1/orders?status=delivered')).body.data
       .every((o: { status: string }) => o.status === 'delivered')).toBe(true);
   });
@@ -167,7 +172,9 @@ describe('Public API: HTTP gateway on a real database', () => {
     const foreign = await createKey(OTHER, other, 'write');
     const mine = (await send('GET', '/v1/orders?limit=100')).body.data.map((o: { number: string }) => o.number);
     const theirs = (await send('GET', '/v1/orders?limit=100', { key: foreign.key })).body.data;
-    expect(theirs.length).toBeLessThan(mine.length);
+    // Booked by the owner in the tests above, so nobody else may see it
+    expect(mine).toContain('CS-1041');
+    expect(theirs.map((o: { number: string }) => o.number)).not.toContain('CS-1041');
 
     await expect(pg.query('authenticated', OWNER, 'SELECT public.revoke_api_key($1)', [foreign.id])).rejects.toThrow(/not_found/);
     await pg.query('authenticated', OTHER, 'SELECT public.revoke_api_key($1)', [foreign.id]);

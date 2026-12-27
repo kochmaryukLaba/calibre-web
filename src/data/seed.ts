@@ -18,6 +18,8 @@ import type {
   WorkRequest,
 } from '../domain/types.ts';
 
+import { HISTORY_CLIENTS, HISTORY_VISITS, HISTORY_WATCHES } from './demoHistory.ts';
+
 const MS_PER_DAY = 86_400_000;
 const PAIR_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
 
@@ -59,6 +61,8 @@ interface SeedSpec {
   notes: string;
   items: ServiceSelection[];
   deliveredDayOffset?: number;
+  /** Day the visit was booked; by default the day before it */
+  bookedDayOffset?: number;
   /** Extra work waiting for the owner's answer */
   proposal?: ServiceSelection & { note: string };
   marks?: Array<{ x: number; y: number; kind: IntakeMarkKind; note: string }>;
@@ -446,6 +450,62 @@ export const SEED_SPECS: readonly SeedSpec[] = [
   },
 ];
 
+/** The half year before today, in the same form as the orders above. */
+function historySpecs(catalog: Catalog): SeedSpec[] {
+  const zoneOf = new Map(catalog.services.map((s) => [s.id, s.zones[0] ?? null]));
+  return HISTORY_VISITS.map((visit): SeedSpec => {
+    const [
+      number,
+      watch,
+      watchmakerId,
+      handoffMode,
+      dayOffset,
+      startHourUtc,
+      status,
+      discountPct,
+      deliveredDay,
+      bookedDay,
+      work,
+      notes,
+      timing,
+    ] = visit;
+    const [client, brand, model, reference, serial, watchClass] = HISTORY_WATCHES[watch];
+    const [clientName, clientPhone] = HISTORY_CLIENTS[client];
+    const digits = String(number).padStart(4, '0');
+    return {
+      id: `bk-${digits}`,
+      number: `CS-${digits}`,
+      clientId: `cl-h${client + 1}`,
+      clientName,
+      clientPhone,
+      watchId: `wt-h${watch + 1}`,
+      brand,
+      model,
+      reference,
+      serial,
+      watchClass,
+      watchmakerId,
+      handoffMode,
+      dayOffset,
+      startHourUtc,
+      status,
+      discountPct,
+      notes,
+      items: work
+        .split(',')
+        .map((serviceId) => ({ serviceId, zoneId: zoneOf.get(serviceId) ?? null })),
+      deliveredDayOffset: deliveredDay ?? undefined,
+      bookedDayOffset: bookedDay,
+      timing: timing
+        ? (['before', 'after'] as const).slice(0, timing.length / 4).map((stage, i) => {
+            const [rateSpd, amplitudeDeg, beatErrorMs, waterAtm] = timing.slice(i * 4);
+            return { stage, rateSpd, amplitudeDeg, beatErrorMs, waterAtm };
+          })
+        : undefined,
+    };
+  });
+}
+
 export function createDemoSnapshot(
   catalog: Catalog,
   nowIso = new Date().toISOString(),
@@ -465,7 +525,7 @@ export function createDemoSnapshot(
   const timingReadings: TimingReading[] = [];
   const workRequests: WorkRequest[] = [];
 
-  for (const spec of SEED_SPECS) {
+  for (const spec of [...SEED_SPECS, ...historySpecs(catalog)]) {
     if (!clientMap.has(spec.clientId)) {
       clientMap.set(spec.clientId, {
         id: spec.clientId,
@@ -501,7 +561,9 @@ export function createDemoSnapshot(
     // Upcoming visits were booked earlier, never in the future
     const createdAt = new Date(
       Math.min(
-        todayUtcStart + (spec.dayOffset - 1) * MS_PER_DAY + 11 * 3_600_000,
+        todayUtcStart +
+          (spec.bookedDayOffset ?? spec.dayOffset - 1) * MS_PER_DAY +
+          11 * 3_600_000,
         nowDate.getTime(),
       ),
     ).toISOString();

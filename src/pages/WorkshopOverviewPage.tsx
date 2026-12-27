@@ -19,6 +19,7 @@ import {
   runningRevenue,
   stageSummary,
   timingResults,
+  weeklyRevenue,
 } from '../domain/overview.ts';
 import { RATE_TARGET } from '../domain/passport.ts';
 import { formatUtcDateKey } from '../domain/schedule.ts';
@@ -26,13 +27,15 @@ import type { OrderStatus, OrderView } from '../domain/types.ts';
 import { AccuracyResults } from '../components/workshop/AccuracyResults.tsx';
 import { OrderDrawer } from '../components/workshop/OrderDrawer.tsx';
 import { RevenueChart } from '../components/workshop/RevenueChart.tsx';
+import { WeeklyRevenue } from '../components/workshop/WeeklyRevenue.tsx';
 import { WeekLoad } from '../components/workshop/WeekLoad.tsx';
 import { Button } from '../components/ui/Button.tsx';
 import { Panel } from '../components/ui/Panel.tsx';
 import { RollingMoney } from '../components/ui/RollingMoney.tsx';
 
+const HALF_YEAR_WEEKS = 26;
 const RESULTS_SHOWN = 6;
-const ATTENTION_SHOWN = 4;
+const ATTENTION_SHOWN = 3;
 const ARRIVING_SHOWN = 2;
 
 const STAGE_COLOR: Partial<Record<OrderStatus, string>> = {
@@ -60,6 +63,7 @@ export function WorkshopOverviewPage() {
   const { catalog, kpi, orders, loading, error } = useData();
   const [searchParams, setSearchParams] = useSearchParams();
   const [now, setNow] = useState(() => Date.now());
+  const [halfYear, setHalfYear] = useState(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 60_000);
@@ -91,6 +95,16 @@ export function WorkshopOverviewPage() {
   };
   const selected = orders.find((o) => o.id === searchParams.get('order')) ?? null;
 
+  const weeks = weeklyRevenue(orders, now, HALF_YEAR_WEEKS);
+  const revenue = halfYear ? weeks.reduce((sum, w) => sum + w.revenue, 0) : kpi.revenue30d;
+  const deliveredCount = halfYear
+    ? weeks.reduce((sum, w) => sum + w.count, 0)
+    : kpi.deliveredCount30d;
+  const averageTicket = !halfYear
+    ? kpi.averageTicket30d
+    : deliveredCount > 0
+      ? Math.round(revenue / deliveredCount)
+      : 0;
   const attention = attentionList(orders, now);
   const arriving = nextDropOffs(orders, now).slice(0, ARRIVING_SHOWN);
   const stages = stageSummary(orders);
@@ -120,17 +134,41 @@ export function WorkshopOverviewPage() {
 
       <div className="grid gap-5 lg:grid-cols-3">
         <Panel className="min-w-0 p-5 lg:col-span-2">
-          <h2 className={title}>Revenue, last 30 days</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className={title}>
+              Revenue, last {halfYear ? '6 months' : '30 days'}
+            </h2>
+            <div role="group" aria-label="Revenue period" className="flex gap-4 text-xs">
+              {[false, true].map((option) => (
+                <button
+                  key={String(option)}
+                  type="button"
+                  aria-pressed={halfYear === option}
+                  onClick={() => setHalfYear(option)}
+                  className={`cursor-pointer py-2.5 underline-offset-4 lg:py-1 ${
+                    halfYear === option
+                      ? 'text-brass underline'
+                      : 'text-muted hover:text-text'
+                  }`}
+                >
+                  {option ? '6 months' : '30 days'}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className={`${figure} text-4xl! text-brass!`}>
-            <RollingMoney value={kpi.revenue30d} />
+            <RollingMoney value={revenue} />
           </div>
           <p className="mt-1 text-xs text-muted">
-            {kpi.deliveredCount30d}{' '}
-            {kpi.deliveredCount30d === 1 ? 'watch' : 'watches'} delivered,{' '}
-            {formatCurrency(kpi.averageTicket30d)} average ticket
+            {deliveredCount} {deliveredCount === 1 ? 'watch' : 'watches'} delivered,{' '}
+            {formatCurrency(averageTicket)} average ticket
           </p>
           <div className="mt-4">
-            <RevenueChart points={runningRevenue(kpi)} />
+            {halfYear ? (
+              <WeeklyRevenue weeks={weeks} />
+            ) : (
+              <RevenueChart points={runningRevenue(kpi)} />
+            )}
           </div>
         </Panel>
 

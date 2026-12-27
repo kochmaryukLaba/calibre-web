@@ -20,7 +20,7 @@ function shortDate(dateKey: string): string {
 export function RevenueChart({ points }: { points: readonly RevenuePoint[] }) {
   const ticks = moneyTicks(points[points.length - 1]?.total ?? 0);
   return (
-    <div className="h-60 w-full">
+    <div className="h-60 w-full lg:h-72">
       <ul className="sr-only">
         {points
           .filter((p) => p.count > 0)

@@ -210,6 +210,54 @@ function DraggableOrderCard({
   );
 }
 
+const CARDS_SHOWN = 8;
+
+/** A long stage starts with a few cards and opens on request. */
+function useCardLimit(orders: OrderView[]) {
+  const [all, setAll] = useState(false);
+  const hidden = all ? 0 : Math.max(0, orders.length - CARDS_SHOWN);
+  return {
+    shown: hidden > 0 ? orders.slice(0, CARDS_SHOWN) : orders,
+    more: hidden > 0 && (
+      <button
+        type="button"
+        onClick={() => setAll(true)}
+        className="cursor-pointer py-2.5 text-xs text-muted hover:text-brass"
+      >
+        Show {hidden} more
+      </button>
+    ),
+  };
+}
+
+function MobileCards({
+  orders,
+  onOpenOrder,
+  onStatusChange,
+  now,
+}: {
+  orders: OrderView[];
+  onOpenOrder: (id: string) => void;
+  onStatusChange: (orderId: string, status: OrderStatus) => void;
+  now: number;
+}) {
+  const { shown, more } = useCardLimit(orders);
+  return (
+    <>
+      {shown.map((order) => (
+        <OrderCardContent
+          now={now}
+          key={order.id}
+          order={order}
+          onOpen={() => onOpenOrder(order.id)}
+          onStatusChange={(next) => onStatusChange(order.id, next)}
+        />
+      ))}
+      {more}
+    </>
+  );
+}
+
 function KanbanColumn({
   status,
   orders,
@@ -224,6 +272,7 @@ function KanbanColumn({
   now: number;
 }) {
   const { isOver, setNodeRef } = useDroppable({ id: status });
+  const { shown, more } = useCardLimit(orders);
 
   return (
     <div
@@ -255,7 +304,7 @@ function KanbanColumn({
             No orders
           </div>
         ) : (
-          orders.map((order) => (
+          shown.map((order) => (
             <DraggableOrderCard
               now={now}
               key={order.id}
@@ -265,6 +314,7 @@ function KanbanColumn({
             />
           ))
         )}
+        {more}
       </div>
     </div>
   );
@@ -365,7 +415,12 @@ export function WorkshopOrdersPage() {
         o.watch.reference.toLowerCase().includes(q) ||
         o.watch.serial.toLowerCase().includes(q)
       );
-    });
+    }).sort((a, b) =>
+      // Latest deliveries first; everything else keeps the newest booking on top
+      a.deliveredAt && b.deliveredAt
+        ? Date.parse(b.deliveredAt) - Date.parse(a.deliveredAt)
+        : 0,
+    );
   }, [orders, showCancelled, attention, now, watchmakerFilter, classFilter, query]);
 
   const attentionCounts = useMemo(() => {
@@ -651,15 +706,13 @@ export function WorkshopOrdersPage() {
               No orders in {ORDER_STATUS_LABELS[shownStatus]}.
             </Panel>
           ) : (
-            mobileOrders.map((order) => (
-              <OrderCardContent
-                now={now}
-                key={order.id}
-                order={order}
-                onOpen={() => openOrder(order.id)}
-                onStatusChange={(next) => handleStatusChange(order.id, next)}
-              />
-            ))
+            <MobileCards
+              key={shownStatus}
+              orders={mobileOrders}
+              onOpenOrder={openOrder}
+              onStatusChange={handleStatusChange}
+              now={now}
+            />
           )}
         </div>
       </div>

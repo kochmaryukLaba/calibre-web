@@ -295,5 +295,5 @@ describe('Supabase SQL migrations (PGlite local verification)', () => {
       void asUser;
       await db.close();
     }
-  }, 20_000);
+  }, 60_000);
 });

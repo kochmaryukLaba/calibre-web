@@ -1,5 +1,6 @@
 import { ATTENTION_KINDS, attentionKinds, type AttentionKind } from './attention.ts';
 import type { WorkshopKpi } from './kpi.ts';
+import { formatUtcDateKey } from './schedule.ts';
 import { ACTIVE_STATUSES, type OrderStatus, type OrderView } from './types.ts';
 
 export interface RevenuePoint {
@@ -22,6 +23,37 @@ export function runningRevenue(
     total += day.revenue;
     return { ...day, total };
   });
+}
+
+export interface RevenueWeek {
+  /** First of its seven days, YYYY-MM-DD */
+  from: string;
+  revenue: number;
+  count: number;
+}
+
+/** Delivered revenue in seven-day steps, the last one ending today (UTC). */
+export function weeklyRevenue(
+  orders: readonly Pick<OrderView, 'status' | 'deliveredAt' | 'total'>[],
+  nowMs: number,
+  weekCount: number,
+): RevenueWeek[] {
+  const week = 7 * 86_400_000;
+  const tomorrow = Date.parse(formatUtcDateKey(new Date(nowMs + 86_400_000)));
+  const start = tomorrow - weekCount * week;
+  const weeks = Array.from({ length: weekCount }, (_, i) => ({
+    from: formatUtcDateKey(new Date(start + i * week)),
+    revenue: 0,
+    count: 0,
+  }));
+  for (const order of orders) {
+    if (order.status !== 'delivered' || !order.deliveredAt) continue;
+    const slot = weeks[Math.floor((Date.parse(order.deliveredAt) - start) / week)];
+    if (!slot) continue;
+    slot.revenue += order.total;
+    slot.count += 1;
+  }
+  return weeks;
 }
 
 /** Round steps from zero up to at least the highest value. */

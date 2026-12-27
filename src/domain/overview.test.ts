@@ -7,6 +7,7 @@ import {
   runningRevenue,
   stageSummary,
   timingResults,
+  weeklyRevenue,
 } from './overview.ts';
 import { ACTIVE_STATUSES, type OrderView } from './types.ts';
 
@@ -56,6 +57,28 @@ describe('attentionList', () => {
       now,
     );
     expect(list.map((i) => i.order.id)).toEqual(['later', 'late', 'asked', 'ready']);
+  });
+});
+
+describe('weeklyRevenue', () => {
+  it('puts deliveries into weeks that end today', () => {
+    const sold = (deliveredAt: string | null, total: number, status = 'delivered') =>
+      order(`${deliveredAt}`, { deliveredAt, total, status });
+    const weeks = weeklyRevenue(
+      [
+        sold('2026-12-27T09:00:00.000Z', 100),
+        sold('2026-12-21T00:00:00.000Z', 50),
+        sold('2026-12-20T23:59:00.000Z', 30),
+        sold('2026-12-13T23:59:00.000Z', 999),
+        sold(null, 999, 'ready'),
+      ],
+      now,
+      2,
+    );
+    expect(weeks).toEqual([
+      { from: '2026-12-14', revenue: 30, count: 1 },
+      { from: '2026-12-21', revenue: 150, count: 2 },
+    ]);
   });
 });
 
